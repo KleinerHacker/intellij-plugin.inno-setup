@@ -21,7 +21,7 @@ import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import javax.swing.Icon
 
 /**

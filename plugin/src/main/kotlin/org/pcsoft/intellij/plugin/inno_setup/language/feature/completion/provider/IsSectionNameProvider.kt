@@ -21,7 +21,8 @@ import com.intellij.openapi.components.service
 import com.intellij.ui.JBColor
 import com.intellij.util.ProcessingContext
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.types.appliesTo
-import org.pcsoft.intellij.plugin.inno_setup.script.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.script.forSectionType
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.lang.IsLanguageFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.lang.allowedInLanguageFile

@@ -63,25 +63,28 @@ IDEA，并自带 YAML 解析基础设施，因此对宿主 IDE 没有隐藏的�
 
 ## 安装
 
-该插件**尚未在 JetBrains Marketplace 发布**。请从本地构建的 JAR/ZIP 手动安装：
+该插件已在 **JetBrains Marketplace** 发布：
 
-### 1 · 构建插件
+1. 打开 **设置 / 首选项 → 插件**
+2. 切换到 **Marketplace** 标签页并搜索 **Inno Setup**
+3. 点击 **安装**，并按提示重启 IDE
+
+### 安装本地构建版本
+
+#### 1 · 构建插件
 
 ```bash
 ./gradlew buildPlugin
 ```
 
-可分发的 ZIP 文件将写入 `build/distributions/`。
+可分发的 ZIP 文件将写入 `plugin/build/distributions/`。
 
-### 2 · 在 IDE 中安装
+#### 2 · 在 IDE 中安装
 
 1. 打开 **设置 / 首选项 → 插件**
 2. 点击 ⚙ 齿轮图标，选择 **从磁盘安装插件…**
-3. 从 `build/distributions/` 中选择 ZIP 文件
+3. 从 `plugin/build/distributions/` 中选择 ZIP 文件
 4. 按提示重启 IDE
-
-!!! note "Marketplace 发布"
-计划发布到 JetBrains Marketplace。发布后，可直接从 IDE 内置的插件浏览器安装该插件。
 
 ---
 

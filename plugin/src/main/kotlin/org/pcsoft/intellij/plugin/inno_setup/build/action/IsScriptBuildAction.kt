@@ -18,7 +18,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.DumbAwareAction
 import org.pcsoft.intellij.plugin.inno_setup.build.IsCompilerService
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 
 /**
  * Compiles a single `.iss` script with ISCC using one named build configuration. Not registered in

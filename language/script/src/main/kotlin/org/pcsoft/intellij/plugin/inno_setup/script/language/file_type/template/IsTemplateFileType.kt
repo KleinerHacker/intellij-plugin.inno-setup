@@ -13,8 +13,8 @@
 package org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.template
 
 import com.intellij.openapi.fileTypes.LanguageFileType
-import org.pcsoft.intellij.plugin.inno_setup.script.IsIcons
 import javax.swing.Icon
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
 
 /**
  * File type of `.ist` (Inno Setup Template) files — free text usable as an `#include` target.

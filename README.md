@@ -332,7 +332,7 @@ cd inno-setup
 ```bash
 # Build the distributable plugin ZIP
 ./gradlew :plugin:buildPlugin
-# → plugin/build/distributions/inno-setup-<version>.zip
+# → plugin/build/distributions/inno-setup-plugin-<version>.zip
 ```
 
 ### Run in a sandboxed IDE
@@ -356,22 +356,24 @@ Preconfigured run configurations are included in `.run/`:
 
 ### Project Structure
 
-A **Gradle multi-module** build with the dependency chain `:plugin → :language:script → :language:preprocessor`.
+A **Gradle multi-module** build with the dependency chain `:plugin → :language:script → :language:preprocessor → :resources`.
 The root project is a pure aggregator (no code, no `plugin.xml`).
 
 ```
 .
 ├── language/
 │   ├── preprocessor/        ISPP preprocessor language (lexer/parser/PSI, highlighter, annotator,
-│   │                        brace matcher, references, expression engine, ISPP spec, PluginBundle)
-│   │   └── src/main/{kotlin, resources/{META-INF, parsing, spec, messages}}
+│   │                        brace matcher, references, expression engine, ISPP spec)
+│   │   └── src/main/{kotlin, resources/{META-INF, parsing, spec}}
 │   └── script/              Inno Setup language: section/INI grammar (.iss/.isl/.ist), file types,
 │       │                    highlighter, folding, annotator, references, include infra, ISPP injector,
 │       │                    spec/settings services
-│       └── src/main/{kotlin, resources/{META-INF, parsing, spec, icons}}
+│       └── src/main/{kotlin, resources/{META-INF, parsing, spec}}
 ├── plugin/                  Publishable plugin: IDE features, build/run, settings UI, main plugin.xml,
 │   │                        color schemes, icons
 │   └── src/{main, test}/
+├── resources/               Shared I18N bundle (PluginBundle) and icons (IsIcons) used by all modules
+│   └── src/{main/{kotlin, resources/{messages, icons}}, test}/
 ├── buildSrc/                Shared Gradle convention (inno-setup.platform-module)
 ├── <module>/build/generated/  Generated parser/lexer/PSI per module (auto-generated)
 ├── docs/                    MkDocs documentation site
@@ -387,7 +389,8 @@ The root project is a pure aggregator (no code, no `plugin.xml`).
 
 ## Manual Installation
 
-The plugin is **not yet available on the JetBrains Marketplace**. Install it manually from the built ZIP:
+The plugin is published on the **JetBrains Marketplace**: open **Settings / Preferences → Plugins → Marketplace**,
+search for **Inno Setup** and click **Install**. To install a locally built version instead, use the built ZIP:
 
 ### Step 1 — Build the plugin ZIP
 
@@ -395,14 +398,14 @@ The plugin is **not yet available on the JetBrains Marketplace**. Install it man
 ./gradlew buildPlugin
 ```
 
-The output is written to `build/distributions/inno-setup-<version>.zip`.
+The output is written to `plugin/build/distributions/inno-setup-plugin-<version>.zip`.
 
 ### Step 2 — Install in your IDE
 
 1. Open your JetBrains IDE and go to **Settings / Preferences → Plugins**
 2. Click the **⚙ gear icon** in the top-right corner of the Plugins panel
 3. Choose **Install Plugin from Disk…**
-4. Navigate to `build/distributions/` and select the `.zip` file
+4. Navigate to `plugin/build/distributions/` and select the `.zip` file
 5. Click **OK**, then **Restart IDE** when prompted
 
 After the restart, any file with the `.iss` extension will be handled by the plugin automatically.

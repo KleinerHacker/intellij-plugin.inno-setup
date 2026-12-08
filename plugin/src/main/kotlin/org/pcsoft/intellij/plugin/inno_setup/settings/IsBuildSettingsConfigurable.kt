@@ -41,7 +41,7 @@ import com.intellij.ui.dsl.listCellRenderer.listCellRenderer
 import org.pcsoft.intellij.plugin.inno_setup.build.IsBuildOutputMode
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
 import javax.swing.ListCellRenderer

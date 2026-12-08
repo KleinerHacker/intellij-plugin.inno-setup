@@ -14,7 +14,7 @@ import org.jetbrains.grammarkit.tasks.GenerateLexerTask
 import org.jetbrains.grammarkit.tasks.GenerateParserTask
 
 // :language:preprocessor — the ISPP preprocessor language (lexer/parser/PSI, highlighter, basic annotator,
-// brace matcher, references, expression engine). The lowest layer: it depends on no other plugin module and
+// brace matcher, references, expression engine). The lowest language layer: it depends only on :resources and
 // is pulled in by :language:script. Carries its own plugin.xml fragment (META-INF/inno-setup-preprocessor.xml).
 plugins {
     id("inno-setup.platform-module")
@@ -32,6 +32,10 @@ kover {
             disabledForTestTasks.addAll("developerTest", "integrationTest")
         }
     }
+}
+
+dependencies {
+    implementation(project(":resources"))
 }
 
 val parsingRoot = "src/main/resources/parsing"

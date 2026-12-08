@@ -17,6 +17,7 @@ rootProject.name = "inno-setup"
 include(":language:preprocessor")
 include(":language:script")
 include(":plugin")
+include(":resources")
 
 pluginManagement {
     repositories {

@@ -18,7 +18,8 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.util.IconUtil
-import org.pcsoft.intellij.plugin.inno_setup.script.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.script.forSectionType
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionBlock
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionTypes
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.specSection

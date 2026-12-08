@@ -73,26 +73,28 @@ has no hidden runtime dependencies on the host IDE.
 
 ## Installation
 
-The plugin is **not yet published on the JetBrains Marketplace**. Install it manually from a locally built JAR/ZIP:
+The plugin is published on the **JetBrains Marketplace**:
 
-### 1 · Build the plugin
+1. Open **Settings / Preferences → Plugins**
+2. Switch to the **Marketplace** tab and search for **Inno Setup**
+3. Click **Install** and restart the IDE when prompted
+
+### Installing a local build
+
+#### 1 · Build the plugin
 
 ```bash
 ./gradlew buildPlugin
 ```
 
-The distributable ZIP is written to `build/distributions/`.
+The distributable ZIP is written to `plugin/build/distributions/`.
 
-### 2 · Install in your IDE
+#### 2 · Install in your IDE
 
 1. Open **Settings / Preferences → Plugins**
 2. Click the ⚙ gear icon and choose **Install Plugin from Disk…**
-3. Select the ZIP file from `build/distributions/`
+3. Select the ZIP file from `plugin/build/distributions/`
 4. Restart the IDE when prompted
-
-!!! note "Marketplace listing"
-A JetBrains Marketplace release is planned. Once available, the plugin can be installed directly from the IDE's built-in
-plugin browser.
 
 ---
 

@@ -14,7 +14,8 @@ package org.pcsoft.intellij.plugin.inno_setup.language.feature.editor.section
 
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementPresentation
-import org.pcsoft.intellij.plugin.inno_setup.script.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.script.forSectionType
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
 import org.pcsoft.intellij.plugin.inno_setup.script.types.IsSectionType
 import org.pcsoft.intellij.plugin.inno_setup.test.IsTimedBasePlatformTestCase

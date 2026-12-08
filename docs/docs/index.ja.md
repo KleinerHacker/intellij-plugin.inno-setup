@@ -67,25 +67,28 @@ Pascal スクリプトエンジンをサポートします。
 
 ## インストール
 
-このプラグインは**まだ JetBrains Marketplace で公開されていません**。ローカルでビルドした JAR/ZIP から手動でインストールしてください：
+このプラグインは **JetBrains Marketplace** で公開されています：
 
-### 1 · プラグインをビルド
+1. **設定 / 環境設定 → プラグイン** を開く
+2. **Marketplace** タブに切り替えて **Inno Setup** を検索
+3. **インストール** をクリックし、プロンプトが表示されたら IDE を再起動
+
+### ローカルビルドのインストール
+
+#### 1 · プラグインをビルド
 
 ```bash
 ./gradlew buildPlugin
 ```
 
-配布可能な ZIP は `build/distributions/` に書き出されます。
+配布可能な ZIP は `plugin/build/distributions/` に書き出されます。
 
-### 2 · IDE にインストール
+#### 2 · IDE にインストール
 
 1. **設定 / 環境設定 → プラグイン** を開く
 2. ⚙ 歯車アイコンをクリックして **ディスクからプラグインをインストール…** を選択
-3. `build/distributions/` から ZIP ファイルを選択
+3. `plugin/build/distributions/` から ZIP ファイルを選択
 4. プロンプトが表示されたら IDE を再起動
-
-!!! note "Marketplace への公開"
-JetBrains Marketplace へのリリースが予定されています。公開後は IDE 組み込みのプラグインブラウザから直接インストールできます。
 
 ---
 

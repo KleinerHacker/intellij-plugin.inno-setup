@@ -12,7 +12,7 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.language.feature.editor
 
-import org.pcsoft.intellij.plugin.inno_setup.script.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.displayName
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.nameText

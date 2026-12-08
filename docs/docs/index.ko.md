@@ -64,25 +64,28 @@ YAML 파싱 인프라를 포함하므로 호스트 IDE에 숨겨진 런타임 �
 
 ## 설치
 
-이 플러그인은 **아직 JetBrains Marketplace에 게시되지 않았습니다**. 로컬에서 빌드한 JAR/ZIP에서 수동으로 설치하세요:
+이 플러그인은 **JetBrains Marketplace**에 게시되어 있습니다:
 
-### 1 · 플러그인 빌드
+1. **설정 / 기본 설정 → 플러그인** 열기
+2. **Marketplace** 탭으로 전환하고 **Inno Setup** 검색
+3. **설치**를 클릭하고 메시지가 표시되면 IDE 재시작
+
+### 로컬 빌드 설치
+
+#### 1 · 플러그인 빌드
 
 ```bash
 ./gradlew buildPlugin
 ```
 
-배포 가능한 ZIP은 `build/distributions/`에 생성됩니다.
+배포 가능한 ZIP은 `plugin/build/distributions/`에 생성됩니다.
 
-### 2 · IDE에 설치
+#### 2 · IDE에 설치
 
 1. **설정 / 기본 설정 → 플러그인** 열기
 2. ⚙ 기어 아이콘을 클릭하고 **디스크에서 플러그인 설치…** 선택
-3. `build/distributions/`에서 ZIP 파일 선택
+3. `plugin/build/distributions/`에서 ZIP 파일 선택
 4. 메시지가 표시되면 IDE 재시작
-
-!!! note "Marketplace 등록"
-JetBrains Marketplace 출시가 계획되어 있습니다. 출시 후에는 IDE 내장 플러그인 브라우저에서 직접 설치할 수 있습니다.
 
 ---
 

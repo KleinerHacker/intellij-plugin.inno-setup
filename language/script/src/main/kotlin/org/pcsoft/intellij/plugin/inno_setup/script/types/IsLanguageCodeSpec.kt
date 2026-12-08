@@ -13,8 +13,8 @@
 package org.pcsoft.intellij.plugin.inno_setup.script.types
 
 import com.intellij.icons.AllIcons
-import com.intellij.openapi.util.IconLoader
 import javax.swing.Icon
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
 
 /**
  * A single recognised Windows locale, deserialized from `is-lang-code.yaml`. [id] is the Pascal-hex
@@ -52,7 +52,7 @@ data class IsLanguageDataSpec(
 ) {
     /** Flag icon for this locale, or a globe fallback when no flag is available. */
     val icon: Icon
-        get() = flag?.let { IconLoader.getIcon("/icons/flags/$it.svg", IsLanguageDataSpec::class.java) }
+        get() = flag?.let { IsIcons.flag(it) }
             ?: AllIcons.General.Web
 
     /** The ready-to-use \[Languages] entry line for a built-in language. */

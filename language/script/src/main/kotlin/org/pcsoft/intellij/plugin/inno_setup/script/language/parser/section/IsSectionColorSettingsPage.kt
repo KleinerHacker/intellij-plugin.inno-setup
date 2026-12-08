@@ -17,8 +17,8 @@ import com.intellij.openapi.fileTypes.SyntaxHighlighter
 import com.intellij.openapi.options.colors.AttributesDescriptor
 import com.intellij.openapi.options.colors.ColorDescriptor
 import com.intellij.openapi.options.colors.ColorSettingsPage
-import org.pcsoft.intellij.plugin.inno_setup.script.IsIcons
 import javax.swing.Icon
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
 
 /**
  * Exposes syntax-highlighting colors in the IntelliJ color settings UI.

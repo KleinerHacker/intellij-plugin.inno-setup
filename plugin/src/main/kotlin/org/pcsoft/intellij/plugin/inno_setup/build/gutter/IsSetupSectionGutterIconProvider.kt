@@ -26,7 +26,7 @@ import com.intellij.ui.awt.RelativePoint
 import org.pcsoft.intellij.plugin.inno_setup.build.action.IsBuildConfigurationActions
 import org.pcsoft.intellij.plugin.inno_setup.build.action.IsScriptRunAction
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionTitle
 import java.awt.event.MouseEvent
 import javax.swing.Icon

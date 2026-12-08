@@ -18,8 +18,8 @@ import com.intellij.openapi.actionSystem.LangDataKeys
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.DumbAwareAction
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
 import javax.swing.Icon
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 
 /**
  * Creates a new, empty `.ist` (Inno Setup Template) file from the IDE New File action. A template is free

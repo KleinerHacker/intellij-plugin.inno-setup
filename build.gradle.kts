@@ -15,6 +15,7 @@
 //   • The publishable plugin lives in        :plugin
 //   • The Inno-Setup language (parser/…) in   :language:script   (→ depends on :language:preprocessor)
 //   • The ISPP preprocessor language in       :language:preprocessor
+//   • The shared I18N bundle and icons in     :resources
 //
 // The root only aggregates cross-module concerns: Dokka (over all modules), coverage merge, the docs
 // site (MkDocs/mike) and a convenience umbrella for source generation.
@@ -31,11 +32,13 @@ dependencies {
     dokka(project(":language:preprocessor"))
     dokka(project(":language:script"))
     dokka(project(":plugin"))
+    dokka(project(":resources"))
 
     // Merge coverage across all modules into one report.
     kover(project(":language:preprocessor"))
     kover(project(":language:script"))
     kover(project(":plugin"))
+    kover(project(":resources"))
 }
 
 tasks {

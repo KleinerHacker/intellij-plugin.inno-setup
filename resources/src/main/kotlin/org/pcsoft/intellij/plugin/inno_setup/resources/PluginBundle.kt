@@ -10,7 +10,7 @@
  * See the License for the specific language governing permissions and limitations.
  */
 
-package org.pcsoft.intellij.plugin.inno_setup.preprocessor
+package org.pcsoft.intellij.plugin.inno_setup.resources
 
 import com.intellij.DynamicBundle
 import org.jetbrains.annotations.PropertyKey
@@ -22,6 +22,7 @@ private const val BUNDLE = "messages.PluginBundle"
  * produced from code (plugin.xml `%key%` placeholders are resolved by the platform on their own).
  */
 object PluginBundle : DynamicBundle(PluginBundle::class.java, BUNDLE) {
+    /** The localized message for [key], with [params] substituted into its placeholders. */
     fun message(@PropertyKey(resourceBundle = BUNDLE) key: String, vararg params: Any): String =
         getMessage(key, *params)
 }

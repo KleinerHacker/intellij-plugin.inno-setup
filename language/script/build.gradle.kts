@@ -28,6 +28,7 @@ plugins {
 
 dependencies {
     implementation(project(":language:preprocessor"))
+    implementation(project(":resources"))
 }
 
 // Coverage is measured from `test`, which runs everything. Without this Kover's report tasks — and through

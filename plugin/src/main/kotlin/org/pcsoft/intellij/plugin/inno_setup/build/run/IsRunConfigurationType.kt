@@ -13,8 +13,8 @@
 package org.pcsoft.intellij.plugin.inno_setup.build.run
 
 import com.intellij.execution.configurations.ConfigurationTypeBase
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
-import org.pcsoft.intellij.plugin.inno_setup.script.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.resources.IsIcons
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 
 class IsRunConfigurationType : ConfigurationTypeBase(
     "IssRunConfiguration",

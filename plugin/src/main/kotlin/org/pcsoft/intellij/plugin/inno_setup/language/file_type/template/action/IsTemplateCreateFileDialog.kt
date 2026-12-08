@@ -18,9 +18,9 @@ import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.panel
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
 import java.awt.Dimension
 import javax.swing.JComponent
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 
 /**
  * Minimal dialog for the "New Inno Setup Template" action: a `.ist` file is free text, so only the file

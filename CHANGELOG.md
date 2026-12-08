@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- **Breaking change: IDE restart required and new plugin folder.** The plugin folder is now called
+  `inno-setup-plugin` (formerly `plugin`). From now on, installing, updating and uninstalling the plugin requires
+  an IDE restart. If you unpacked the plugin into the plugin directory of the IDE by hand, delete the old `plugin`
+  folder that holds Inno Setup.
+
 ### Fixed
 
 - **Release notes on the JetBrains Marketplace.** The "What's New" tab of the Marketplace and the plugin manager

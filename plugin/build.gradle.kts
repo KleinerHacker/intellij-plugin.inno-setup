@@ -63,6 +63,8 @@ changelog {
 
 intellijPlatform {
     instrumentCode = false
+    // Names the plugin directory inside the ZIP and the ZIP itself (inno-setup-plugin-<version>.zip).
+    projectName = "inno-setup-plugin"
 
     pluginConfiguration {
         ideaVersion {
@@ -170,6 +172,7 @@ dependencies {
     // in via <xi:include>. :language:script brings :language:preprocessor transitively.
     implementation(project(":language:script"))
     implementation(project(":language:preprocessor"))
+    implementation(project(":resources"))
 }
 
 kover {
@@ -209,6 +212,14 @@ plugins.withId("org.jetbrains.kotlin.jvm") {
 }
 
 tasks {
+    // Inside the ZIP the JARs carry no version, matching the module JARs: inno-setup-<module>.jar.
+    listOf("composedJar", "jarSearchableOptions").forEach { taskName ->
+        named<AbstractArchiveTask>(taskName) {
+            archiveBaseName.set("inno-setup-plugin")
+            archiveVersion.set("")
+        }
+    }
+
     register<SignPluginTask>("selfSignPlugin") {
         val signPluginTask = named<SignPluginTask>("signPlugin")
         group = "intellij platform"

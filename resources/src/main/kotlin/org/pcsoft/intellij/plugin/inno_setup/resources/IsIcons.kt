@@ -10,12 +10,11 @@
  * See the License for the specific language governing permissions and limitations.
  */
 
-package org.pcsoft.intellij.plugin.inno_setup.script
+package org.pcsoft.intellij.plugin.inno_setup.resources
 
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.LayeredIcon
-import org.pcsoft.intellij.plugin.inno_setup.script.types.IsSectionType
 import java.awt.Component
 import java.awt.Graphics
 import java.awt.Graphics2D
@@ -24,7 +23,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Provides Inno Setup plugin behavior for the IntelliJ Platform.
+ * Collects all icons of the Inno Setup plugin.
  */
 object IsIcons {
     /**
@@ -124,18 +123,7 @@ object IsIcons {
     val Function: Icon = AllIcons.Nodes.Method
 
     /**
-     * The icon characterising a section by the entry syntax it uses: `=` for a directive section such as
-     * \[Setup], `:` for a parameter section such as \[Files], and the script icon for the free-form Pascal
-     * \[Code] section.
-     *
-     * Used wherever a section is presented before its entries are visible — the section-name completion and
-     * the inlay hint inside the `[…]` header — so the syntax of the section is known before the first entry
-     * is typed. An unknown [type] (a section the specification does not describe) gets no icon.
+     * The flag icon of the given [code], loaded from `/icons/flags/<code>.svg`.
      */
-    fun forSectionType(type: IsSectionType?): Icon? = when (type) {
-        IsSectionType.DIRECTIVE -> DirectiveEntry
-        IsSectionType.PARAMETER -> ParameterEntry
-        IsSectionType.CODE -> ScriptFile
-        null -> null
-    }
+    fun flag(code: String): Icon = IconLoader.getIcon("/icons/flags/$code.svg", IsIcons::class.java)
 }

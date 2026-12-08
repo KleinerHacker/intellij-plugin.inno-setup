@@ -25,7 +25,7 @@ import com.intellij.ui.EditorNotificationProvider
 import com.intellij.ui.EditorNotifications
 import com.intellij.ui.dsl.listCellRenderer.listCellRenderer
 import org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunConfiguration
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
 import java.util.function.Function
 import javax.swing.JComponent

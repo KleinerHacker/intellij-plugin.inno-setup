@@ -34,7 +34,7 @@ val ideaVersion = extensions.getByType<VersionCatalogsExtension>()
 val kotlinVersion = extensions.getByType<VersionCatalogsExtension>()
     .named("libs").findVersion("kotlin").get().requiredVersion
 
-// Convention for the language sub-modules (:language:script, :language:preprocessor): an IntelliJ
+// Convention for the library sub-modules (:resources, :language:script, :language:preprocessor): an IntelliJ
 // Platform *module* (not a publishable plugin) sharing the Kotlin/Jackson/IDE/test setup. The actual
 // publishable plugin (:plugin) configures org.jetbrains.intellij.platform itself.
 plugins {
@@ -57,7 +57,7 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(21)
 }
 
-// Publish the language modules (:language:script, :language:preprocessor) as regular Maven artifacts to
+// Publish the library modules (:resources, :language:script, :language:preprocessor) as Maven artifacts to
 // the GitHub Packages registry. Wired into the release workflow after all other release steps but before
 // the GitHub release page is created. Credentials come from the CI environment (GITHUB_ACTOR/GITHUB_TOKEN).
 publishing {
@@ -84,6 +84,11 @@ publishing {
 
 intellijPlatform {
     instrumentCode = false
+}
+
+// Ship every module JAR as inno-setup-<module>.jar instead of the default derived from the project path.
+tasks.named<AbstractArchiveTask>("composedJar") {
+    archiveBaseName.set("inno-setup-${project.name}")
 }
 
 // Single source of truth for the target IDE across all modules: a local IDE when configured (Gradle property

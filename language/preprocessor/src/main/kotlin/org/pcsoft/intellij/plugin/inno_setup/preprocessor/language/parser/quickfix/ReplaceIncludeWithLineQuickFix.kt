@@ -18,8 +18,8 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorHost
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 
 /**
  * Replaces an `#include "path"` line whose target file holds exactly one line with that single line
