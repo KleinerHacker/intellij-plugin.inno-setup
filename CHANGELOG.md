@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [1.2.0]
+
 ### Breaking Changes
 
 - **Breaking change: IDE restart required and new plugin folder.** The plugin folder is now called
