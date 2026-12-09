@@ -57,3 +57,5 @@ org.pcsoft.intellij.plugin.inno_setup.language.file_type.lang.action
 org.pcsoft.intellij.plugin.inno_setup.language.file_type.script.action
 org.pcsoft.intellij.plugin.inno_setup.language.file_type.template.action
 org.pcsoft.intellij.plugin.inno_setup.settings
+module:resources
+org.pcsoft.intellij.plugin.inno_setup.resources

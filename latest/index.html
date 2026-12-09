@@ -29,7 +29,7 @@
       
       
       <link rel="icon" href="assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -389,21 +389,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-build-the-plugin" class="md-nav__link">
+  <a href="#installing-a-local-build" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1 · Build the plugin
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-install-in-your-ide" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2 · Install in your IDE
+        Installing a local build
       
     </span>
   </a>
@@ -2342,21 +2331,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-build-the-plugin" class="md-nav__link">
+  <a href="#installing-a-local-build" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1 · Build the plugin
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-install-in-your-ide" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2 · Install in your IDE
+        Installing a local build
       
     </span>
   </a>
@@ -2494,23 +2472,24 @@ has no hidden runtime dependencies on the host IDE.</p>
 </table>
 <hr />
 <h2 id="installation">Installation</h2>
-<p>The plugin is <strong>not yet published on the JetBrains Marketplace</strong>. Install it manually from a locally built JAR/ZIP:</p>
-<h3 id="1-build-the-plugin">1 · Build the plugin</h3>
+<p>The plugin is published on the <strong>JetBrains Marketplace</strong>:</p>
+<ol>
+<li>Open <strong>Settings / Preferences → Plugins</strong></li>
+<li>Switch to the <strong>Marketplace</strong> tab and search for <strong>Inno Setup</strong></li>
+<li>Click <strong>Install</strong> and restart the IDE when prompted</li>
+</ol>
+<h3 id="installing-a-local-build">Installing a local build</h3>
+<h4 id="1-build-the-plugin">1 · Build the plugin</h4>
 <pre><code class="language-bash">./gradlew buildPlugin
 </code></pre>
-<p>The distributable ZIP is written to <code>build/distributions/</code>.</p>
-<h3 id="2-install-in-your-ide">2 · Install in your IDE</h3>
+<p>The distributable ZIP is written to <code>plugin/build/distributions/</code>.</p>
+<h4 id="2-install-in-your-ide">2 · Install in your IDE</h4>
 <ol>
 <li>Open <strong>Settings / Preferences → Plugins</strong></li>
 <li>Click the ⚙ gear icon and choose <strong>Install Plugin from Disk…</strong></li>
-<li>Select the ZIP file from <code>build/distributions/</code></li>
+<li>Select the ZIP file from <code>plugin/build/distributions/</code></li>
 <li>Restart the IDE when prompted</li>
 </ol>
-<div class="admonition note">
-<p class="admonition-title">Marketplace listing</p>
-</div>
-<p>A JetBrains Marketplace release is planned. Once available, the plugin can be installed directly from the IDE's built-in
-plugin browser.</p>
 <hr />
 <h2 id="sections-reference">Sections Reference</h2>
 <p>The navigation above contains the section reference for Inno Setup scripts and the dedicated <code>.isl</code> language-file

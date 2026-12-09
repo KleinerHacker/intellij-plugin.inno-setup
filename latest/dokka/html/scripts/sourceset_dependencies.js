@@ -1,1 +1,1 @@
-sourceset_dependencies = '{":plugin/main":[],":language:preprocessor/main":[],":language:script/main":[]}'
+sourceset_dependencies = '{":plugin/main":[],":language:preprocessor/main":[],":resources/main":[],":language:script/main":[]}'
