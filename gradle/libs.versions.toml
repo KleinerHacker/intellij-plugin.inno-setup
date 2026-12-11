@@ -1,12 +1,15 @@
 [versions]
 junit = "4.13.2"
 jackson = "2.23.0"
+# Pinned to the Kotlin version bundled with the target IDE (2026.3 ships a 2.4.x stdlib/reflect). A newer Kotlin puts
+# a newer kotlin-reflect next to the older bundled stdlib on the test classpath and every platform test fails with a
+# NoSuchMethodError during project setup. Excluded from minor/major Dependabot updates (.github/dependabot.yml); raise
+# it only together with the target IDE (idea).
 kotlin = "2.4.21"
 changelog = "2.5.0"
 foojay-resolver = "1.0.0"
-intellij-platform = "2.18.1"
+intellij-platform = "2.20.1"
 idea = "2026.3"
-grammarkit = "2023.3.0.4"
 # Upstream tag of jrsoftware/issrc whose Examples/ directory the integration tests validate against.
 # The examples are downloaded on demand and never checked in; see InnoSetupExamplesTask.
 innoSetupExamples = "is-6_7_3"
@@ -26,4 +29,3 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 changelog = { id = "org.jetbrains.changelog", version.ref = "changelog" }
 foojay-resolver = { id = "org.gradle.toolchains.foojay-resolver-convention", version.ref = "foojay-resolver" }
 intellij-platform-settings = { id = "org.jetbrains.intellij.platform.settings", version.ref = "intellij-platform" }
-grammarkit = { id = "org.jetbrains.grammarkit", version.ref = "grammarkit" }

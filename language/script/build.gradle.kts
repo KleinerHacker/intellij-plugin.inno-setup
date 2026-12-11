@@ -11,8 +11,8 @@
  */
 
 import org.gradle.language.base.plugins.LifecycleBasePlugin
-import org.jetbrains.grammarkit.tasks.GenerateLexerTask
-import org.jetbrains.grammarkit.tasks.GenerateParserTask
+import org.jetbrains.intellij.platform.gradle.tasks.GenerateLexerTask
+import org.jetbrains.intellij.platform.gradle.tasks.GenerateParserTask
 import org.pcsoft.intellij.plugin.inno_setup.gradle.InnoSetupExamplesTask
 
 // :language:script — the Inno Setup language (section/INI grammar shared by .iss/.isl/.ist, file types,
@@ -21,14 +21,25 @@ import org.pcsoft.intellij.plugin.inno_setup.gradle.InnoSetupExamplesTask
 // plugin.xml fragment (META-INF/inno-setup-script.xml).
 plugins {
     id("inno-setup.platform-module")
-    id("org.jetbrains.grammarkit") version "2023.3.0.4"
-    id("org.jetbrains.dokka") version "2.2.0"
+    // Grammar-Kit sub plugin of the IntelliJ Platform Gradle Plugin (on the classpath through buildSrc, so it takes
+    // the same version). Replaces the archived standalone plugin org.jetbrains.grammarkit, which scanned every bundled
+    // plugin of the target IDE on each configuration cache miss and stalled the build for minutes.
+    id("org.jetbrains.intellij.platform.grammarkit")
+    id("org.jetbrains.dokka") version "2.3.0"
     id("org.jetbrains.kotlinx.kover") version "0.9.11"
 }
 
 dependencies {
-    implementation(project(":language:preprocessor"))
-    implementation(project(":resources"))
+    // The preprocessor language and the shared icons / localized texts. Declared in a configuration of its own
+    // which `implementation` extends, NOT in `implementation` directly: the IntelliJ Platform Gradle Plugin would
+    // request a different variant of these projects than :plugin does, and the two cannot be resolved together.
+    val moduleLibrary = configurations.create("moduleLibrary") {
+        isCanBeConsumed = false
+        isCanBeResolved = false
+    }
+    configurations.implementation.get().extendsFrom(moduleLibrary)
+    add(moduleLibrary.name, project(":language:preprocessor"))
+    add(moduleLibrary.name, project(":resources"))
 }
 
 // Coverage is measured from `test`, which runs everything. Without this Kover's report tasks — and through
@@ -43,9 +54,34 @@ kover {
 }
 
 val parsingRoot = "src/main/resources/parsing"
-val languagePackage = "org/pcsoft/intellij/plugin/inno_setup/script/language"
-val sectionPackage = "$languagePackage/parser/section"
-val templatePackage = "$languagePackage/parser/template"
+
+// Every generator exclusively owns its own output root below build/generated/sources/grammarkit, so each one may
+// purge its stale files without touching the output of another. The packages come from the sources themselves: the
+// package declaration of the lexer and the parserClass/psiPackage attributes of the grammar.
+fun generatedRoot(taskName: String) = layout.buildDirectory.dir("generated/sources/grammarkit/$taskName")
+
+val generators = listOf(
+    tasks.register<GenerateParserTask>("generateIsSectionParser") {
+        group = "grammar-kit"
+        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsSectionGrammar.bnf"))
+        targetRootOutputDir.set(generatedRoot(name))
+    },
+    tasks.register<GenerateLexerTask>("generateIsSectionLexer") {
+        group = "grammar-kit"
+        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsSectionLexer.flex"))
+        targetRootOutputDir.set(generatedRoot(name))
+    },
+    tasks.register<GenerateParserTask>("generateIsTemplateParser") {
+        group = "grammar-kit"
+        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsTemplateGrammar.bnf"))
+        targetRootOutputDir.set(generatedRoot(name))
+    },
+    tasks.register<GenerateLexerTask>("generateIsTemplateLexer") {
+        group = "grammar-kit"
+        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsTemplateLexer.flex"))
+        targetRootOutputDir.set(generatedRoot(name))
+    },
+)
 
 tasks {
     // ─────────────────────────────────────────────────────────────────────────────────────────
@@ -89,47 +125,10 @@ tasks {
         }
     }
 
-    register<GenerateParserTask>("generateIsSectionParser") {
-        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsSectionGrammar.bnf"))
-        targetRootOutputDir.set(layout.buildDirectory.dir("generated"))
-        pathToParser.set("$sectionPackage/IsSectionParser.java")
-        pathToPsiRoot.set("$sectionPackage/psi")
-        purgeOldFiles.set(true)
-    }
-
-    register<GenerateLexerTask>("generateIsSectionLexer") {
-        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsSectionLexer.flex"))
-        targetOutputDir.set(layout.buildDirectory.dir("generated/$sectionPackage"))
-        // See preprocessor build: purgeOldFiles MUST stay false — the lexer shares its output
-        // directory with the parser task, whose PSI classes live in the …/psi subdirectory. A
-        // purging lexer wipes that subdirectory recursively; with no ordering between the two
-        // generate tasks this deletes the parser's PSI output whenever the lexer runs last.
-        purgeOldFiles.set(false)
-    }
-
-    register<GenerateParserTask>("generateIsTemplateParser") {
-        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsTemplateGrammar.bnf"))
-        targetRootOutputDir.set(layout.buildDirectory.dir("generated"))
-        pathToParser.set("$templatePackage/IsTemplateParser.java")
-        pathToPsiRoot.set("$templatePackage/psi")
-        purgeOldFiles.set(true)
-    }
-
-    register<GenerateLexerTask>("generateIsTemplateLexer") {
-        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsTemplateLexer.flex"))
-        targetOutputDir.set(layout.buildDirectory.dir("generated/$templatePackage"))
-        // See above: purgeOldFiles MUST stay false to avoid wiping the parser's …/psi output.
-        purgeOldFiles.set(false)
-    }
-
-    val generators = listOf(
-        "generateIsSectionLexer", "generateIsSectionParser",
-        "generateIsTemplateLexer", "generateIsTemplateParser",
-    )
     compileJava { dependsOn(generators) }
     compileKotlin { dependsOn(generators) }
 }
 
 sourceSets.main {
-    java.srcDir(layout.buildDirectory.dir("generated"))
+    generators.forEach { generator -> java.srcDir(generatedRoot(generator.name)) }
 }

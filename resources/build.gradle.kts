@@ -14,7 +14,7 @@
 // modules. The lowest layer of all: it depends on no other module.
 plugins {
     id("inno-setup.platform-module")
-    id("org.jetbrains.dokka") version "2.2.0"
+    id("org.jetbrains.dokka") version "2.3.0"
     id("org.jetbrains.kotlinx.kover") version "0.9.11"
 }
 

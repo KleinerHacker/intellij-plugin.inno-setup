@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Plugin did not load.** The IDE refused to load the plugin with "Cannot resolve
+  /META-INF/inno-setup-preprocessor.xml", because the language modules were packed into a sub folder of the plugin
+  where the plugin descriptor could not reach them. They are now shipped next to the main plugin JAR again.
+
 ## [1.2.0]
 
 ### Breaking Changes

@@ -28,7 +28,7 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.intellij.platform")
     id("org.jetbrains.changelog") version "2.5.0"
-    id("org.jetbrains.dokka") version "2.2.0"
+    id("org.jetbrains.dokka") version "2.3.0"
     id("org.jetbrains.kotlinx.kover") version "0.9.11"
     id("com.github.jk1.dependency-license-report") version "3.1.6"
     id("org.cyclonedx.bom") version "3.6.1"
@@ -41,6 +41,10 @@ kotlin {
     jvmToolchain(25)
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        // Compile against the language/API level of the stdlib bundled with the IDE (2.4.x for 2026.3), see the
+        // convention plugin (inno-setup.platform-module) for the rationale.
+        languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4)
+        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4)
         // Do not emit delegating overrides for the default methods of implemented Java interfaces. Without
         // this, a class such as IsBuildToolWindowFactory silently "overrides" every default method of
         // ToolWindowFactory — including deprecated ones — and verifyPlugin reports those as deprecated API
@@ -151,8 +155,8 @@ dependencies {
     }
 
     testImplementation("junit:junit:4.13.2")
-    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.23.0")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.0")
+    implementation(libs.jackson.yaml)
+    implementation(libs.jackson.kotlin)
 
     intellijPlatform {
         if (localIdePath != null) {
@@ -170,9 +174,19 @@ dependencies {
     // Bundle the language modules as regular libraries into the plugin (one shared classloader). Each
     // module ships its own plugin.xml fragment (META-INF/inno-setup-*.xml) that the main plugin.xml pulls
     // in via <xi:include>. :language:script brings :language:preprocessor transitively.
-    implementation(project(":language:script"))
-    implementation(project(":language:preprocessor"))
-    implementation(project(":resources"))
+    //
+    // Declared in a configuration of its own which `implementation` extends, NOT in `implementation` directly:
+    // since 2.14.0 the IntelliJ Platform Gradle Plugin packs every module project declared there into
+    // lib/modules/ of the distribution, where the main plugin.xml cannot see it (the <xi:include> of
+    // META-INF/inno-setup-*.xml then fails and the IDE refuses to load the whole plugin).
+    val languageLibrary = configurations.create("languageLibrary") {
+        isCanBeConsumed = false
+        isCanBeResolved = false
+    }
+    configurations.implementation.get().extendsFrom(languageLibrary)
+    add(languageLibrary.name, project(":resources"))
+    add(languageLibrary.name, project(":language:preprocessor"))
+    add(languageLibrary.name, project(":language:script"))
 }
 
 kover {

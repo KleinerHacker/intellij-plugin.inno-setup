@@ -16,6 +16,7 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import java.time.Duration
 
 // Target IDE version — single source of truth in gradle/libs.versions.toml (registered as the "libs"
@@ -34,6 +35,10 @@ val ideaVersion = extensions.getByType<VersionCatalogsExtension>()
 val kotlinVersion = extensions.getByType<VersionCatalogsExtension>()
     .named("libs").findVersion("kotlin").get().requiredVersion
 
+// Library coordinates (e.g. Jackson) come from the same catalog, so the library modules and :plugin always resolve
+// the same release instead of hardcoding diverging versions.
+val versionCatalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
+
 // Convention for the library sub-modules (:resources, :language:script, :language:preprocessor): an IntelliJ
 // Platform *module* (not a publishable plugin) sharing the Kotlin/Jackson/IDE/test setup. The actual
 // publishable plugin (:plugin) configures org.jetbrains.intellij.platform itself.
@@ -50,6 +55,12 @@ kotlin {
     jvmToolchain(25)
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
+        // The IDE ships its own kotlin-stdlib (2.4.x for IntelliJ 2026.3), the plugin does not bundle one.
+        // Kotlin 2.5 emits calls to stdlib helpers (e.g. kotlin.internal.ThrowNoWhenBranchMatchedExceptionKt)
+        // that the bundled stdlib does not contain yet, which verifyPlugin reports as NoSuchClassError risks.
+        // Compile against the language/API level of the bundled stdlib to avoid them.
+        languageVersion.set(KotlinVersion.KOTLIN_2_4)
+        apiVersion.set(KotlinVersion.KOTLIN_2_4)
     }
 }
 
@@ -104,8 +115,8 @@ dependencies {
         implementation("org.jetbrains.kotlin:kotlin-reflect:$kotlinVersion")
     }
 
-    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.22.0")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.22.0")
+    implementation(versionCatalog.findLibrary("jackson-yaml").get())
+    implementation(versionCatalog.findLibrary("jackson-kotlin").get())
     testImplementation("junit:junit:4.13.2")
 
     intellijPlatform {

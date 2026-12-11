@@ -10,16 +10,19 @@
  * See the License for the specific language governing permissions and limitations.
  */
 
-import org.jetbrains.grammarkit.tasks.GenerateLexerTask
-import org.jetbrains.grammarkit.tasks.GenerateParserTask
+import org.jetbrains.intellij.platform.gradle.tasks.GenerateLexerTask
+import org.jetbrains.intellij.platform.gradle.tasks.GenerateParserTask
 
 // :language:preprocessor — the ISPP preprocessor language (lexer/parser/PSI, highlighter, basic annotator,
 // brace matcher, references, expression engine). The lowest language layer: it depends only on :resources and
 // is pulled in by :language:script. Carries its own plugin.xml fragment (META-INF/inno-setup-preprocessor.xml).
 plugins {
     id("inno-setup.platform-module")
-    id("org.jetbrains.grammarkit") version "2023.3.0.4"
-    id("org.jetbrains.dokka") version "2.2.0"
+    // Grammar-Kit sub plugin of the IntelliJ Platform Gradle Plugin (on the classpath through buildSrc, so it takes
+    // the same version). Replaces the archived standalone plugin org.jetbrains.grammarkit, which scanned every bundled
+    // plugin of the target IDE on each configuration cache miss and stalled the build for minutes.
+    id("org.jetbrains.intellij.platform.grammarkit")
+    id("org.jetbrains.dokka") version "2.3.0"
     id("org.jetbrains.kotlinx.kover") version "0.9.11"
 }
 
@@ -35,42 +38,42 @@ kover {
 }
 
 dependencies {
-    implementation(project(":resources"))
+    // Icons and localized texts, shared with :plugin. Declared in a configuration of its own which
+    // `implementation` extends, NOT in `implementation` directly: the IntelliJ Platform Gradle Plugin would request
+    // a different variant of the project than :plugin does, and the two cannot be resolved together.
+    val resourcesLibrary = configurations.create("resourcesLibrary") {
+        isCanBeConsumed = false
+        isCanBeResolved = false
+    }
+    configurations.implementation.get().extendsFrom(resourcesLibrary)
+    add(resourcesLibrary.name, project(":resources"))
 }
 
 val parsingRoot = "src/main/resources/parsing"
-val preprocessorPackage = "org/pcsoft/intellij/plugin/inno_setup/preprocessor/language/parser"
+
+// Every generator exclusively owns its own output root below build/generated/sources/grammarkit, so each one may
+// purge its stale files without touching the output of another. The packages come from the sources themselves: the
+// package declaration of the lexer and the parserClass/psiPackage attributes of the grammar.
+fun generatedRoot(taskName: String) = layout.buildDirectory.dir("generated/sources/grammarkit/$taskName")
+
+val generators = listOf(
+    tasks.register<GenerateParserTask>("generateIsPreprocessorParser") {
+        group = "grammar-kit"
+        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsPreprocessorGrammar.bnf"))
+        targetRootOutputDir.set(generatedRoot(name))
+    },
+    tasks.register<GenerateLexerTask>("generateIsPreprocessorLexer") {
+        group = "grammar-kit"
+        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsPreprocessorLexer.flex"))
+        targetRootOutputDir.set(generatedRoot(name))
+    },
+)
 
 tasks {
-    register<GenerateParserTask>("generateIsPreprocessorParser") {
-        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsPreprocessorGrammar.bnf"))
-        targetRootOutputDir.set(layout.buildDirectory.dir("generated"))
-        pathToParser.set("$preprocessorPackage/IsPreprocessorParser.java")
-        pathToPsiRoot.set("$preprocessorPackage/psi")
-        purgeOldFiles.set(true)
-    }
-
-    register<GenerateLexerTask>("generateIsPreprocessorLexer") {
-        sourceFile.set(layout.projectDirectory.file("$parsingRoot/IsPreprocessorLexer.flex"))
-        targetOutputDir.set(layout.buildDirectory.dir("generated/$preprocessorPackage"))
-        // NOTE: purgeOldFiles MUST stay false. The lexer shares its output directory
-        // (…/parser) with the parser task, whose PSI classes live in the …/parser/psi
-        // subdirectory. A purging lexer deletes that subdirectory recursively, and since
-        // there is no ordering between the two generate tasks the parser's PSI output is
-        // wiped whenever the lexer happens to run last (order differs between machines/CI),
-        // producing "Unresolved reference" compile errors for the generated PSI types.
-        purgeOldFiles.set(false)
-    }
-
-    compileJava {
-        dependsOn("generateIsPreprocessorLexer", "generateIsPreprocessorParser")
-    }
-
-    compileKotlin {
-        dependsOn("generateIsPreprocessorLexer", "generateIsPreprocessorParser")
-    }
+    compileJava { dependsOn(generators) }
+    compileKotlin { dependsOn(generators) }
 }
 
 sourceSets.main {
-    java.srcDir(layout.buildDirectory.dir("generated"))
+    generators.forEach { generator -> java.srcDir(generatedRoot(generator.name)) }
 }

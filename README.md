@@ -286,7 +286,7 @@ The example sources are downloaded on demand and are never part of this reposito
 
 | Tool          | Version                                              |
 |---------------|------------------------------------------------------|
-| JDK           | 21 or later                                          |
+| JDK           | 25 (resolved automatically by the Gradle toolchain)  |
 | IntelliJ IDEA | 2026.3 or later (for IDE-assisted development)       |
 | Gradle        | Provided via Gradle Wrapper — no installation needed |
 

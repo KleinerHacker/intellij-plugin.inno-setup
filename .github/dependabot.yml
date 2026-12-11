@@ -4,6 +4,13 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Kotlin is pinned to the version bundled with the target IDE (see gradle/libs.versions.toml): a newer Kotlin
+    # breaks every platform test. Only patch updates are allowed; raise it manually together with the target IDE.
+    ignore:
+      - dependency-name: "org.jetbrains.kotlin:*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin.jvm*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     labels:
       - "dependencies"
 

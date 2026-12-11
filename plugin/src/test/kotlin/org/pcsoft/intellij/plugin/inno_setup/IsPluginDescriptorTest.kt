@@ -22,11 +22,12 @@ import javax.xml.parsers.DocumentBuilderFactory
 class IsPluginDescriptorTest : BasePlatformTestCase() {
 
     /**
-     * Use case: a user updates from a release whose plugin folder was called `plugin`. The IDE has to restart
-     * for the update, so that the old folder is deleted instead of staying next to the new one.
+     * Use case: a user installs, updates or uninstalls the plugin. The plugin is dynamic, so the IDE applies the
+     * change without a restart; the descriptor therefore MUST NOT carry the `require-restart` attribute, which would
+     * force a restart on every update.
      */
-    fun testPluginRequiresRestart() {
-        assertEquals("true", descriptorRoot().getAttribute("require-restart"))
+    fun testPluginDoesNotRequireRestart() {
+        assertFalse(descriptorRoot().hasAttribute("require-restart"))
     }
 
     private fun descriptorRoot(): Element {
