@@ -422,6 +422,8 @@ first to discuss larger changes.
 
 Project Board: https://github.com/users/KleinerHacker/projects/2
 
+Please report security vulnerabilities privately, as described in the [security policy](.github/SECURITY.md).
+
 ---
 
 ## Trademarks & Disclaimer
