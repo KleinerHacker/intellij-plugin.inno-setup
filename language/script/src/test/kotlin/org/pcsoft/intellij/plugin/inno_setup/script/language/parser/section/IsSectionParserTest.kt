@@ -17,7 +17,7 @@ import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.impl.DebugUtil
 import com.intellij.psi.util.PsiTreeUtil
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorLanguage
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorFileType
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
@@ -159,7 +159,7 @@ class IsSectionParserTest : IsTimedBasePlatformTestCase() {
     /** The same for the braces inside a preprocessor line, which has a parser of its own. */
     fun testManyUnclosedBracesInDirectiveAreParsedQuickly() {
         val file = PsiFileFactory.getInstance(project).createFileFromText(
-            "braces.isp", IsPreprocessorLanguage, "#define X " + "{a".repeat(20_000)
+            "braces.ispp", IsPreprocessorFileType.INSTANCE, "#define X " + "{a".repeat(20_000)
         )
         val start = System.nanoTime()
         assertNotNull(PsiTreeUtil.findChildOfType(file, IsPreprocessorDirective::class.java))
