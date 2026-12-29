@@ -71,4 +71,11 @@ class IsPreprocessorPragmaCompletionTest : IsTimedBasePlatformTestCase() {
         )
         assertFalse("ISL files must not suggest pragma sub-commands, was: $variants", "option" in variants)
     }
+
+    /** A flag that is already begun narrows the list down to the flags starting with it. */
+    fun testTypedFlagIsUsedAsPrefix() {
+        val variants = lookup("#pragma option -v+ -v<caret>\n")
+        assertTrue("Expected '-v-' flag suggestion, was: $variants", "-v-" in variants)
+        assertFalse("Flag '-c-' does not match what was typed, was: $variants", "-c-" in variants)
+    }
 }

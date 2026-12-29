@@ -164,6 +164,11 @@ class IsBuildConfigurationService(private val project: Project) {
 
     private fun load(): List<IsBuildConfiguration> =
         files()
+            .filter { file ->
+                (file.length() <= MAX_FILE_SIZE).also { accepted ->
+                    if (!accepted) thisLogger().warn("Skipping build configuration ${file.path}, it is too large")
+                }
+            }
             .mapNotNull { file ->
                 runCatching { IsBuildConfigurationXml.fromText(file.readText()) }
                     .onFailure { thisLogger().warn("Cannot read build configuration ${file.path}", it) }
@@ -182,6 +187,9 @@ class IsBuildConfigurationService(private val project: Project) {
 
         /** Directory name next to `.idea` holding one file per build configuration. */
         const val DIRECTORY_NAME: String = ".build"
+
+        /** Largest accepted size of one configuration file in bytes; a real one has less than a few kilobytes. */
+        const val MAX_FILE_SIZE: Long = 1024L * 1024L
 
         /** Returns the build configuration service of [project]. */
         fun getInstance(project: Project): IsBuildConfigurationService =

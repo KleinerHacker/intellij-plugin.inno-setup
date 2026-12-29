@@ -16,12 +16,13 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.findSections
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.valueText
 import org.pcsoft.intellij.plugin.inno_setup.script.services.IsLanguageDataService
 import org.pcsoft.intellij.plugin.inno_setup.script.settings.IsSettingsService
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
 
 // ── PsiElement (Host) ──────────────────────────────────────────────────────────
 
@@ -42,7 +43,15 @@ private val COMMON_INNO_DIRS = listOf(
 
 private data class Cached(val stamp: Long, val id: Int?)
 
-private val cache = ConcurrentHashMap<String, Cached>()
+/** Highest number of language files whose identifier is remembered. */
+private const val MAX_CACHED = 500
+
+/** Identifiers by file, the least recently used one first. */
+private val cache: MutableMap<String, Cached> = Collections.synchronizedMap(
+    object : LinkedHashMap<String, Cached>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>): Boolean = size > MAX_CACHED
+    }
+)
 
 /** Numeric LCID for [messagesFile] (already unquoted), or `null` when it cannot be determined. */
 fun IsScriptFile?.languageId(messagesFile: String): Int? {
@@ -60,10 +69,16 @@ fun IsScriptFile?.languageId(messagesFile: String): Int? {
 private fun parseResolved(messagesFile: String, context: IsScriptFile?): Int? =
     if (messagesFile.startsWith("compiler:", ignoreCase = true)) {
         val rel = messagesFile.substring("compiler:".length).replace('\\', '/')
-        innoDir?.let { readDisk(File(it, rel)) }
+        innoDir?.let { fileInside(File(it), rel) }?.let { readDisk(it) }
     } else {
         resolveProjectFile(messagesFile, context)?.let { readVfs(it) }
     }
+
+/** The file [relativePath] below [directory], or `null` when the path leads out of it. */
+private fun fileInside(directory: File, relativePath: String): File? {
+    val root = directory.absoluteFile.normalize()
+    return File(root, relativePath).normalize().takeIf { it.startsWith(root) }
+}
 
 private val innoDir: String?
     get() {
@@ -103,14 +118,14 @@ private fun sourceDirOf(file: IsScriptFile): String? {
 }
 
 private fun readDisk(file: File): Int? {
-    if (!file.isFile) return null
+    if (!file.isFile || file.length() > IsIncludeLimits.MAX_SIZE) return null
     return cached(file.absolutePath, file.lastModified()) {
         runCatching { extractLanguageId(file.readText(Charsets.ISO_8859_1)) }.getOrNull()
     }
 }
 
 private fun readVfs(vf: VirtualFile): Int? {
-    if (!vf.isValid || vf.isDirectory) return null
+    if (!vf.isValid || vf.isDirectory || IsIncludeLimits.isTooLarge(vf)) return null
     return cached(vf.url, vf.modificationStamp) {
         runCatching { extractLanguageId(VfsUtilCore.loadText(vf)) }.getOrNull()
     }

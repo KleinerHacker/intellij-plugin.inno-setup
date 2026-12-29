@@ -24,9 +24,6 @@ object IsCompilerDefines {
     /** Separators accepted between entries: any whitespace, semicolons and commas. */
     private val SEPARATORS = Regex("[\\s;,]+")
 
-    /** Whitespace around an `=`, removed first so `A = 1` is one entry and not three. */
-    private val SPACED_ASSIGNMENT = Regex("\\s*=\\s*")
-
     /**
      * Parses [text] into an ordered name → value map. Accepted per entry: `NAME`, `NAME=value` and the
      * literal ISCC form `/DNAME=value`. A `null` value means the symbol is defined but carries no value,
@@ -40,7 +37,7 @@ object IsCompilerDefines {
      */
     fun parse(text: String): Map<String, String?> {
         val result = LinkedHashMap<String, String?>()
-        text.replace(SPACED_ASSIGNMENT, "=")
+        withoutSpacesAroundAssignments(text)
             .split(SEPARATORS)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -56,6 +53,25 @@ object IsCompilerDefines {
             }
         return result
     }
+
+    /**
+     * [text] without the whitespace around every `=`, so `A = 1` is one entry and not three. A single pass, because a search
+     * pattern would start anew at each character of a long run of spaces.
+     */
+    private fun withoutSpacesAroundAssignments(text: String): String {
+        val result = StringBuilder(text.length)
+        for (c in text) {
+            if (c == '=') {
+                while (result.isNotEmpty() && isSpace(result.last())) result.setLength(result.length - 1)
+                result.append(c)
+            } else if (!isSpace(c) || !result.endsWith('=')) {
+                result.append(c)
+            }
+        }
+        return result.toString()
+    }
+
+    private fun isSpace(c: Char): Boolean = c == ' ' || c in '\t'..'\r'
 
     /** ISCC command-line arguments for [text], one `/D` argument per defined symbol. */
     fun toIsccArguments(text: String): List<String> =

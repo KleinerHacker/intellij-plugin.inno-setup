@@ -12,6 +12,7 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.script.language.feature.include
 
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.nameText
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.sections
@@ -114,5 +115,72 @@ class IsEffectiveScriptTest : IsTimedBasePlatformTestCase() {
         // An expression-based include is not a literal string → not inlined.
         val main = script("main.iss", "#define P \"part.iss\"\n[Setup]\nAppName=x\n#include P\n")
         assertFalse("Expression include must not be inlined", "files" in sectionNames(main.toEffectiveScript()))
+    }
+
+    // ── limits ────────────────────────────────────────────────────────────────
+
+    /** Number of [LEAF_LINE]s in the effective text of [file], i.e. how often the innermost include was inlined. */
+    private fun leafCount(file: IsScriptFile) = Regex(Regex.escape(LEAF_LINE)).findAll(file.text).count()
+
+    /**
+     * Every file includes the next one twice, so 20 tiny files describe more than a million inlined copies. Both
+     * variants of the effective script must stop at the limit, keep the remaining `#include` lines and — the
+     * attributed one — name the directive of the main file that is affected.
+     */
+    fun testDoublingIncludesStopAtTheLimit() {
+        script("d0.iss", "$LEAF_LINE\n")
+        for (i in 1..20) script("d$i.iss", "#include \"d${i - 1}.iss\"\n#include \"d${i - 1}.iss\"\n")
+        val main = script("main.iss", "[Setup]\nAppName=x\n#include \"d20.iss\"\n")
+
+        val effective = main.toEffectiveScript()
+        assertTrue("some copies must be inlined", leafCount(effective) > 0)
+        assertTrue("the limit must hold", leafCount(effective) <= IsIncludeLimits.MAX_INCLUDES)
+        assertTrue("left-out includes must stay in the text", effective.text.contains("#include"))
+
+        val attributed = main.toAttributedEffectiveScript()!!
+        assertTrue("the limit must hold", leafCount(attributed.file) <= IsIncludeLimits.MAX_INCLUDES)
+        assertEquals("the include of the main file must be named", 1, attributed.limitedIncludes.size)
+    }
+
+    /**
+     * A chain of includes is followed down to the maximum nesting depth: the file on the last accepted level is
+     * inlined, the one below it is not.
+     */
+    fun testNestingDepthIsLimited() {
+        val tooDeep = IsIncludeLimits.MAX_DEPTH + 1
+        script("n$tooDeep.iss", "; level $tooDeep.\n")
+        for (i in 1..IsIncludeLimits.MAX_DEPTH) script("n$i.iss", "; level $i.\n#include \"n${i + 1}.iss\"\n")
+        val main = script("main.iss", "#include \"n1.iss\"\n[Setup]\nAppName=x\n")
+
+        val text = main.toEffectiveScript().text
+        assertTrue("the last accepted level must be inlined", text.contains("; level ${IsIncludeLimits.MAX_DEPTH}."))
+        assertFalse("a deeper level must be left out", text.contains("; level $tooDeep."))
+        assertTrue("its #include must stay in the text", text.contains("#include \"n$tooDeep.iss\""))
+    }
+
+    /** A single file above the size limit is not read; the script around it is still resolved. */
+    fun testTooLargeFileIsNotInlined() {
+        myFixture.addFileToProject("large.txt", "; x\n".repeat((IsIncludeLimits.MAX_SIZE / 4).toInt() + 1))
+        script("part.iss", "[Files]\nSource: \"a\"; DestDir: \"{app}\"\n")
+        val main = script("main.iss", "[Setup]\nAppName=x\n#include \"large.txt\"\n#include \"part.iss\"\n")
+
+        val effective = main.toEffectiveScript()
+        assertTrue("the #include must stay in the text", effective.text.contains("#include \"large.txt\""))
+        assertTrue("other includes must still be inlined", "files" in sectionNames(effective))
+        assertEquals(1, main.toAttributedEffectiveScript()!!.limitedIncludes.size)
+    }
+
+    /** A script within the limits is complete, also when it includes the same file twice. */
+    fun testOrdinaryScriptIsNotLimited() {
+        script("part.iss", "$LEAF_LINE\n")
+        val main = script("main.iss", "[Setup]\nAppName=x\n#include \"part.iss\"\n#include \"part.iss\"\n")
+
+        assertEquals(2, leafCount(main.toEffectiveScript()))
+        assertTrue(main.toAttributedEffectiveScript()!!.limitedIncludes.isEmpty())
+    }
+
+    private companion object {
+        /** Content of the innermost file in the limit tests. */
+        const val LEAF_LINE = "; leaf"
     }
 }

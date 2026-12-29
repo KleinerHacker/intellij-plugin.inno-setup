@@ -13,6 +13,8 @@
 package org.pcsoft.intellij.plugin.inno_setup.language.feature.editor.preprocessor
 
 import com.intellij.codeInsight.hints.InlayGroup
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.psi.PsiDocumentManager
 import org.pcsoft.intellij.plugin.inno_setup.test.IsTimedBasePlatformTestCase
 
 /**
@@ -293,4 +295,35 @@ class IsDefineValueInlayHintsTest : IsTimedBasePlatformTestCase() {
         /** Kept in sync with the `group` attribute in `plugin.xml`. */
         const val REGISTERED_GROUP = "VALUES_GROUP"
     }
+
+    /** A very long value would widen the editor line without any use, so only its beginning is shown. */
+    fun testLongValueIsShortened() {
+        val doubling = (1..6).joinToString("\n") { "#define A$it A${it - 1} + A${it - 1}" }
+        val values = valuesFor("[Setup]\nAppName=Test\n#define A0 \"0123456789\"\n$doubling\n")
+
+        assertEquals("\"" + "0123456789".repeat(16) + "\"", values[3])
+        assertEquals("\"" + "0123456789".repeat(20).take(MAX_HINT_LENGTH - 1) + "…", values[4])
+        assertEquals(MAX_HINT_LENGTH + 1, values[5].length)
+    }
+
+    /**
+     * Computed values are kept as long as the file does not change. After editing the first `#define` the values of all
+     * lines depending on it must follow.
+     */
+    fun testValuesFollowAnEdit() {
+        assertEquals(listOf("2", "3"), valuesFor("[Setup]\nAppName=Test\n#define A 1\n#define B A + 1\n#define C B + 1\n"))
+
+        val file = myFixture.file
+        val document = file.viewProvider.document!!
+        WriteCommandAction.runWriteCommandAction(project) {
+            val value = document.text.indexOf("1")
+            document.replaceString(value, value + 1, "10")
+            PsiDocumentManager.getInstance(project).commitDocument(document)
+        }
+        assertEquals(listOf("11", "12"), computeDefineValueHints(file).map { it.second })
+    }
+
+    /** A `#define` that repeats an earlier name uses the value from before its own line, and both lines show their own. */
+    fun testRedefinitionShowsItsOwnValue() =
+        assertEquals(listOf("2", "3"), valuesFor("[Setup]\nAppName=Test\n#define A 1 + 1\n#define A A + 1\n"))
 }

@@ -16,6 +16,8 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.vfs.VirtualFile
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.build.IsScriptCollector
 
 /**
@@ -36,7 +38,8 @@ object IsScriptActionSupport {
     /**
      * Applies the common visibility/enablement rules to [presentation]: hidden unless exactly one `.iss`
      * file is selected in a project, and disabled — with [includedReason] as the hover text — for a script
-     * that another script includes and that therefore must not be built standalone.
+     * that another script includes and that therefore must not be built standalone. Also disabled, with its own
+     * hover text, while the project is not trusted.
      *
      * @return the selected script when the action is enabled, else `null`
      */
@@ -53,6 +56,11 @@ object IsScriptActionSupport {
             return null
         }
         presentation.isVisible = true
+        if (!IsProjectTrustService.getInstance(project).isTrusted()) {
+            presentation.isEnabled = false
+            presentation.description = PluginBundle.message("build.untrusted")
+            return null
+        }
         return if (IsScriptCollector(project).isIncludedByOther(file)) {
             presentation.isEnabled = false
             presentation.description = includedReason

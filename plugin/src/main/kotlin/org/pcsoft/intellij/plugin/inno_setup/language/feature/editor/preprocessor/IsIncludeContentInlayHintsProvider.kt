@@ -22,6 +22,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludePaths
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorFile
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
@@ -38,8 +39,8 @@ import javax.swing.JPanel
  * line breaks. Clicking any line jumps into the included file.
  *
  * No hint is shown when the include path cannot be resolved or the target file cannot be read (e.g. missing
- * file, directory, binary/unreadable content). The feature can be switched off on the Inno Setup *Editor*
- * settings page; it is on by default.
+ * file, directory, binary/unreadable content) or is larger than [IsIncludeLimits.MAX_SIZE]. The feature can be
+ * switched off on the Inno Setup *Editor* settings page; it is on by default.
  */
 @Suppress("UnstableApiUsage")
 class IsIncludeContentInlayHintsProvider : InlayHintsProvider<NoSettings> {
@@ -76,8 +77,8 @@ class IsIncludeContentInlayHintsProvider : InlayHintsProvider<NoSettings> {
 
             val hostFile = element.containingFile as? IsScriptFile ?: return true
             val baseDir = hostFile.virtualFile?.parent ?: return true
-            val target = IsIncludePaths.resolve(baseDir, path) ?: return true
-            if (target.isDirectory) return true
+            val target = IsIncludePaths.resolve(element.project, baseDir, path) ?: return true
+            if (target.isDirectory || IsIncludeLimits.isTooLarge(target)) return true
 
             val lines = readLines(target) ?: return true
             if (lines.isEmpty()) return true

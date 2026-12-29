@@ -19,6 +19,7 @@ import com.intellij.openapi.project.DumbAwareAction
 import org.pcsoft.intellij.plugin.inno_setup.build.IsCompilerService
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.types.IsPlainUiText
 
 /**
  * Compiles a single `.iss` script with ISCC using one named build configuration. Not registered in
@@ -31,7 +32,7 @@ import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
  */
 class IsScriptBuildAction(private val buildConfigName: String) :
     DumbAwareAction(
-        { buildConfigName },
+        { IsPlainUiText.of(buildConfigName) },
         { PluginBundle.message("action.iss.build_script.description") },
         IsBuildConfigurationActions.ICON
     ) {

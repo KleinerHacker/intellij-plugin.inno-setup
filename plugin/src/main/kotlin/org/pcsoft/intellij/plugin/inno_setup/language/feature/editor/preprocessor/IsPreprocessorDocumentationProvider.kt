@@ -17,6 +17,7 @@ import com.intellij.lang.documentation.DocumentationMarkup
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
@@ -83,6 +84,11 @@ private fun StringBuilder.appendVersionSection(since: String?, until: String?) {
  * `deprecated` marker and the `since`/`until` version range.
  */
 class IsPreprocessorDocumentationProvider : AbstractDocumentationProvider() {
+
+    private companion object {
+        /** Longest computed value shown in the popup; the rest is cut off. */
+        const val MAX_VALUE_LENGTH = 500
+    }
 
     /**
      * Returns or performs the public behavior represented by this member.
@@ -164,9 +170,12 @@ class IsPreprocessorDocumentationProvider : AbstractDocumentationProvider() {
      * Quick-doc for a user `#define`: its inferred type and, for a simple macro, its computed value; for a
      * function-like macro the (probable) parameter types and return type. Unknown types/values render as `any`
      * resp. a "not computable" note.
+     *
+     * Everything taken from the script is escaped. The popup renders HTML, so markup inside a value would
+     * otherwise be interpreted — an `<img>` for example makes the IDE load the address it names.
      */
     private fun generateUserDefineDoc(define: IsPreprocessorDirectiveEx): String? {
-        val name = define.getDefineName()?.ifEmpty { null } ?: return null
+        val name = define.getDefineName()?.ifEmpty { null }?.let { StringUtil.escapeXmlEntities(it) } ?: return null
         return buildString {
             append(DocumentationMarkup.DEFINITION_START)
             if (define.isFunctionMacro()) {
@@ -177,10 +186,10 @@ class IsPreprocessorDocumentationProvider : AbstractDocumentationProvider() {
                     val type = parameter.declaredType?.name?.lowercase()
                         ?: inferred.getOrNull(index)?.second?.name?.lowercase()
                     buildString {
-                        append(parameter.name)
+                        append(StringUtil.escapeXmlEntities(parameter.name))
                         type?.let { append(": ").append(it) }
                         if (parameter.byRef) append("*")
-                        parameter.defaultValue?.let { append(" = ").append(it) }
+                        parameter.defaultValue?.let { append(" = ").append(StringUtil.escapeXmlEntities(it)) }
                     }
                 }.joinToString(", ")
                 append("<b>$name</b>($params) · macro · ${define.inferType().name.lowercase()}")
@@ -190,7 +199,10 @@ class IsPreprocessorDocumentationProvider : AbstractDocumentationProvider() {
             append(DocumentationMarkup.DEFINITION_END)
             if (!define.isFunctionMacro()) {
                 append(DocumentationMarkup.CONTENT_START)
-                val value = define.computeValue()?.display() ?: "<i>not computable</i>"
+                val value = define.computeValue()?.display()
+                    ?.let { if (it.length > MAX_VALUE_LENGTH) it.take(MAX_VALUE_LENGTH) + "…" else it }
+                    ?.let { StringUtil.escapeXmlEntities(it) }
+                    ?: "<i>not computable</i>"
                 append("<p><b>Value:</b> <code>$value</code></p>")
                 append(DocumentationMarkup.CONTENT_END)
             }

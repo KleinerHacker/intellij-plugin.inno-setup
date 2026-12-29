@@ -14,6 +14,10 @@ package org.pcsoft.intellij.plugin.inno_setup.script.language.parser.preprocesso
 
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.replaceService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.test.IsTimedBasePlatformTestCase
 
 /**
@@ -164,5 +168,74 @@ class IsPreprocessorIncludeAnnotatorTest : IsTimedBasePlatformTestCase() {
             "A warning introduced by the include must be collected onto the #include",
             warnings("language identifier").isNotEmpty()
         )
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    /**
+     * In an untrusted project a network include is not looked up; the user gets a hint instead of a misleading "not
+     * found" error. Both separator styles are covered.
+     */
+    fun testForeignNetworkIncludeIsNotCheckedWithoutTrust() {
+        setTrusted(false)
+        for (path in listOf("//localhost/no-such-share/a.iss", "\\\\localhost\\no-such-share\\a.iss")) {
+            myFixture.configureByText("main.iss", "#include \"$path\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+            assertTrue("$path must be reported as not checked", weakWarnings("not trusted").isNotEmpty())
+            assertTrue("$path must not be reported as missing", errors("Included file not found").isEmpty())
+        }
+    }
+
+    /** In a trusted project network includes behave like any other path, so a missing one stays an error. */
+    fun testForeignNetworkIncludeIsCheckedWithTrust() {
+        setTrusted(true)
+        open("main.iss", "#include \"//localhost/no-such-share/a.iss\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+        assertTrue(errors("Included file not found").isNotEmpty())
+        assertTrue(weakWarnings("not trusted").isEmpty())
+    }
+
+    /** Safe Mode only affects network paths: a local include keeps being resolved. */
+    fun testLocalIncludeStillResolvesWithoutTrust() {
+        setTrusted(false)
+        myFixture.addFileToProject("part.iss", "[Files]\n")
+        open("main.iss", "#include \"part.iss\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+        assertTrue(errors("Included file not found").isEmpty())
+        assertTrue(weakWarnings("not trusted").isEmpty())
+    }
+
+    // ── limits ────────────────────────────────────────────────────────────────
+
+    /** An included file above the size limit gets a weak warning instead of being read or reported as missing. */
+    fun testTooLargeIncludeIsReported() {
+        myFixture.addFileToProject("large.txt", "; x\n".repeat((IsIncludeLimits.MAX_SIZE / 4).toInt() + 1))
+        open("main.iss", "#include \"large.txt\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+
+        val message = PluginBundle.message("annotation.include.too_large", IsIncludeLimits.MAX_SIZE_MB)
+        assertFalse("the hint is missing", weakWarnings(message).isEmpty())
+        assertTrue("the file exists", errors("Included file not found").isEmpty())
+    }
+
+    /**
+     * When the includes multiply beyond the limit, the `#include` of the main file says that the analysis is
+     * incomplete. The left-out nested includes must not be reported as missing files.
+     */
+    fun testExceededIncludeLimitIsReported() {
+        myFixture.addFileToProject("d0.iss", "; a\n; b\n")
+        for (i in 1..20) {
+            myFixture.addFileToProject("d$i.iss", "#include \"d${i - 1}.iss\"\n#include \"d${i - 1}.iss\"\n")
+        }
+        open("main.iss", "#include \"d20.iss\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+
+        val message = PluginBundle.message(
+            "annotation.include.limit",
+            IsIncludeLimits.MAX_SIZE_MB, IsIncludeLimits.MAX_INCLUDES, IsIncludeLimits.MAX_DEPTH
+        )
+        assertFalse("the hint is missing", weakWarnings(message).isEmpty())
+        assertTrue("no include is missing", errors("Included file not found").isEmpty())
     }
 }

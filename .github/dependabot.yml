@@ -22,3 +22,11 @@ updates:
       timezone: Europe/Berlin
     labels:
       - "dependencies"
+
+  # The MkDocs toolchain: docs/requirements.in and the docs/requirements.txt generated from it (versions and checksums).
+  - package-ecosystem: "pip"
+    directory: "/docs"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"

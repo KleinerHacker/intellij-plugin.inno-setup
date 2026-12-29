@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.security.MessageDigest
 
 class IsScriptHasherTest {
 
@@ -90,5 +91,36 @@ class IsScriptHasherTest {
         }
         val names = IsScriptHasher.collectParticipatingFiles(main, null).map { it.name }
         assertFalse(names.any { it.equals("Default.isl", ignoreCase = true) })
+    }
+
+    // ── limits ────────────────────────────────────────────────────────────────
+
+    /**
+     * Files are read piece by piece. The checksum must be the one of the whole content, also when it does not fit into one
+     * piece, because otherwise every script would be compiled again after an update of the plugin.
+     */
+    @Test
+    fun `hashFiles covers the content of large files`() {
+        val content = ByteArray(200_001) { (it * 31).toByte() }
+        val file = tmp.newFile("large.iss").apply { writeBytes(content) }
+        val digest = MessageDigest.getInstance("MD5")
+        digest.update(file.canonicalPath.toByteArray())
+        digest.update(0)
+        digest.update(content)
+        assertEquals(
+            digest.digest().joinToString("") { "%02x".format(it) }, IsScriptHasher.hashFiles(listOf(file))
+        )
+    }
+
+    /** A quoted path ends on its own line; a missing quote must not make the following lines part of the path. */
+    @Test
+    fun `language file is searched within its line`() {
+        tmp.newFile("a.isl")
+        tmp.newFile("b.isl")
+        val main = tmp.newFile("main.iss").apply {
+            writeText("[Languages]\nName: x; MessagesFile: \"none\nName: a; MessagesFile: \"a.isl\"\nMessagesFile: b.isl\n")
+        }
+        val files = IsScriptHasher.collectParticipatingFiles(main, null).map { it.name }
+        assertEquals(listOf("main.iss", "a.isl", "b.isl"), files)
     }
 }

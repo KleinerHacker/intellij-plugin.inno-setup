@@ -12,10 +12,16 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression
 
-/** Result of parsing an ISPP expression: its AST plus any structural (syntax) errors found. */
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
+
+/**
+ * Result of parsing an ISPP expression: its AST plus any structural (syntax) errors found. [depth] tells how many levels
+ * the AST is nested at most, not counting the left operands of chained operators.
+ */
 data class IsPreprocessorExprParseResult(
     val ast: IsPreprocessorExprNode,
     val errors: List<IsPreprocessorExprError>,
+    val depth: Int,
 )
 
 /**
@@ -24,6 +30,9 @@ data class IsPreprocessorExprParseResult(
  * It never throws on malformed input: instead it records [IsPreprocessorExprError]s anchored at the precise
  * offending token (a missing operator points at the unexpected operand, a missing operand at the position
  * where one was expected, an unbalanced parenthesis at the relevant bracket).
+ *
+ * An expression beyond [MAX_DEPTH] or [MAX_OPERATORS] is not parsed: it yields an [IsPreprocessorExprErrorNode] and exactly
+ * one error. This parser and everything processing its AST are recursive and would overflow the call stack otherwise.
  */
 class IsPreprocessorExprParser private constructor(
     private val tokens: List<IsPreprocessorExprToken>,
@@ -31,9 +40,22 @@ class IsPreprocessorExprParser private constructor(
 ) {
 
     private var pos = 0
+    private var depth = 1
+    private var deepest = 1
+    private var operators = 0
+    private var aborted = false
     private val errors = mutableListOf<IsPreprocessorExprError>()
 
     companion object {
+        /**
+         * Highest number of nested levels. Brackets, unary operators, the branches of a ternary operator and the right
+         * operands of binary operators each open a level.
+         */
+        const val MAX_DEPTH: Int = 200
+
+        /** Highest number of binary operators in one expression. */
+        const val MAX_OPERATORS: Int = 1_000
+
         /** Tokenizes and parses [text] in one step. */
         fun parse(text: String): IsPreprocessorExprParseResult {
             val tokens = IsPreprocessorExprTokenizer.tokenize(text)
@@ -49,16 +71,43 @@ class IsPreprocessorExprParser private constructor(
         if (tokens.isEmpty()) {
             return IsPreprocessorExprParseResult(
                 IsPreprocessorExprEmpty(IsPreprocessorExprSpan(0, length)),
-                emptyList()
+                emptyList(),
+                0
             )
         }
 
         val node = parseExpression(IsPreprocessorExprBinaryOperator.MIN_PRECEDENCE)
         peek()?.let { trailing ->
             // A second operand with no operator in between (e.g. `5 6`): flag the unexpected token.
-            errors += IsPreprocessorExprError(trailing.span, "Operator expected before '${trailing.text}'")
+            report(trailing.span, "Operator expected before '${trailing.text}'")
         }
-        return IsPreprocessorExprParseResult(node, errors.toList())
+        val ast = if (aborted) IsPreprocessorExprErrorNode(IsPreprocessorExprSpan(0, length)) else node
+        return IsPreprocessorExprParseResult(ast, errors.toList(), deepest)
+    }
+
+    private fun report(span: IsPreprocessorExprSpan, message: String) {
+        // Whatever is found after giving up is only a consequence of it.
+        if (!aborted) errors += IsPreprocessorExprError(span, message)
+    }
+
+    /** Gives up on the expression: skips all remaining tokens and replaces the errors found so far by a single one. */
+    private fun abort(): IsPreprocessorExprNode {
+        val span = peek()?.span ?: IsPreprocessorExprSpan(length, length)
+        if (!aborted) {
+            errors.clear()
+            report(span, PluginBundle.message("annotation.expression.limit", MAX_OPERATORS))
+            aborted = true
+            pos = tokens.size
+        }
+        return IsPreprocessorExprErrorNode(span)
+    }
+
+    /** Runs [parse] one level deeper, or gives up when that exceeds [MAX_DEPTH]. */
+    private inline fun nested(parse: () -> IsPreprocessorExprNode): IsPreprocessorExprNode {
+        if (depth >= MAX_DEPTH) return abort()
+        depth++
+        deepest = maxOf(deepest, depth)
+        return parse().also { depth-- }
     }
 
     private fun parseExpression(minPrecedence: Int): IsPreprocessorExprNode {
@@ -70,14 +119,14 @@ class IsPreprocessorExprParser private constructor(
                 minPrecedence <= IsPreprocessorExprBinaryOperator.TERNARY_PRECEDENCE
             ) {
                 advance()
-                val whenTrue = parseExpression(IsPreprocessorExprBinaryOperator.MIN_PRECEDENCE)
+                val whenTrue = nested { parseExpression(IsPreprocessorExprBinaryOperator.MIN_PRECEDENCE) }
                 val colon = peek()
                 if (colon?.type == IsPreprocessorExprTokenType.COLON) {
                     advance()
                 } else {
-                    errors += IsPreprocessorExprError(token.span, "Incomplete ternary operator: ':' expected")
+                    report(token.span, "Incomplete ternary operator: ':' expected")
                 }
-                val whenFalse = parseExpression(IsPreprocessorExprBinaryOperator.TERNARY_PRECEDENCE)
+                val whenFalse = nested { parseExpression(IsPreprocessorExprBinaryOperator.TERNARY_PRECEDENCE) }
                 left = IsPreprocessorExprTernary(
                     left, whenTrue, whenFalse, IsPreprocessorExprSpan(left.span.start, whenFalse.span.end),
                 )
@@ -86,8 +135,9 @@ class IsPreprocessorExprParser private constructor(
 
             val operator = binaryOperatorAt(token) ?: break
             if (operator.precedence < minPrecedence) break
+            if (++operators > MAX_OPERATORS) return abort()
             advance()
-            val right = parseExpression(operator.precedence + 1)
+            val right = nested { parseExpression(operator.precedence + 1) }
             left = IsPreprocessorExprBinary(
                 operator, token.span, left, right, IsPreprocessorExprSpan(left.span.start, right.span.end),
             )
@@ -101,7 +151,7 @@ class IsPreprocessorExprParser private constructor(
             val unary = IsPreprocessorExprUnaryOperator.forSymbol(token.text)
             if (unary != null) {
                 advance()
-                val operand = parseUnary()
+                val operand = nested { parseUnary() }
                 return IsPreprocessorExprUnary(
                     unary, token.span, operand, IsPreprocessorExprSpan(token.start, operand.span.end),
                 )
@@ -114,7 +164,7 @@ class IsPreprocessorExprParser private constructor(
         val token = peek()
         if (token == null) {
             val span = IsPreprocessorExprSpan(length, length)
-            errors += IsPreprocessorExprError(span, "Operand expected")
+            report(span, "Operand expected")
             return IsPreprocessorExprErrorNode(span)
         }
         return when (token.type) {
@@ -142,7 +192,7 @@ class IsPreprocessorExprParser private constructor(
             IsPreprocessorExprTokenType.LPAREN -> parseParen(token)
             else -> {
                 advance()
-                errors += IsPreprocessorExprError(token.span, "Operand expected")
+                report(token.span, "Operand expected")
                 IsPreprocessorExprErrorNode(token.span)
             }
         }
@@ -150,13 +200,13 @@ class IsPreprocessorExprParser private constructor(
 
     private fun parseParen(open: IsPreprocessorExprToken): IsPreprocessorExprNode {
         advance() // consume '('
-        val inner = parseExpression(IsPreprocessorExprBinaryOperator.MIN_PRECEDENCE)
+        val inner = nested { parseExpression(IsPreprocessorExprBinaryOperator.MIN_PRECEDENCE) }
         val close = peek()
         return if (close?.type == IsPreprocessorExprTokenType.RPAREN) {
             advance()
             IsPreprocessorExprParen(inner, IsPreprocessorExprSpan(open.start, close.end))
         } else {
-            errors += IsPreprocessorExprError(open.span, "Unbalanced parenthesis: ')' expected")
+            report(open.span, "Unbalanced parenthesis: ')' expected")
             IsPreprocessorExprParen(inner, IsPreprocessorExprSpan(open.start, inner.span.end))
         }
     }
@@ -166,7 +216,8 @@ class IsPreprocessorExprParser private constructor(
         val arguments = mutableListOf<IsPreprocessorExprNode>()
         if (peek()?.type != IsPreprocessorExprTokenType.RPAREN) {
             while (true) {
-                arguments += parseExpression(IsPreprocessorExprBinaryOperator.TERNARY_PRECEDENCE) // stop at the comma
+                // stop at the comma
+                arguments += nested { parseExpression(IsPreprocessorExprBinaryOperator.TERNARY_PRECEDENCE) }
                 if (peek()?.type == IsPreprocessorExprTokenType.COMMA) {
                     advance()
                 } else {
@@ -179,7 +230,7 @@ class IsPreprocessorExprParser private constructor(
             advance()
             close.end
         } else {
-            errors += IsPreprocessorExprError(name.span, "Unbalanced parenthesis: ')' expected")
+            report(name.span, "Unbalanced parenthesis: ')' expected")
             arguments.lastOrNull()?.span?.end ?: name.end
         }
         return IsPreprocessorExprCall(name.text, name.span, arguments, IsPreprocessorExprSpan(name.start, end))
@@ -187,13 +238,13 @@ class IsPreprocessorExprParser private constructor(
 
     private fun parseIndex(name: IsPreprocessorExprToken): IsPreprocessorExprNode {
         advance() // consume '['
-        val index = parseExpression(IsPreprocessorExprBinaryOperator.MIN_PRECEDENCE)
+        val index = nested { parseExpression(IsPreprocessorExprBinaryOperator.MIN_PRECEDENCE) }
         val close = peek()
         val end = if (close?.type == IsPreprocessorExprTokenType.RBRACKET) {
             advance()
             close.end
         } else {
-            errors += IsPreprocessorExprError(name.span, "Unbalanced bracket: ']' expected")
+            report(name.span, "Unbalanced bracket: ']' expected")
             index.span.end
         }
         return IsPreprocessorExprIndex(name.text, name.span, index, IsPreprocessorExprSpan(name.start, end))

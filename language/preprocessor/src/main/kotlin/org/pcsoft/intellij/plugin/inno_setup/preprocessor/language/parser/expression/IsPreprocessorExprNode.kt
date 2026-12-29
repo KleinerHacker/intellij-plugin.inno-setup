@@ -69,7 +69,15 @@ data class IsPreprocessorExprBinary(
     val left: IsPreprocessorExprNode,
     val right: IsPreprocessorExprNode,
     override val span: IsPreprocessorExprSpan,
-) : IsPreprocessorExprNode()
+) : IsPreprocessorExprNode() {
+
+    /**
+     * This operation followed by its left operands as long as they are binary operations themselves: `a + b + c` yields
+     * `(a + b) + c` and `a + b`. Lets long chains be processed in a loop instead of one recursion per operator.
+     */
+    fun leftChain(): List<IsPreprocessorExprBinary> =
+        generateSequence(this) { it.left as? IsPreprocessorExprBinary }.toList()
+}
 
 /** A ternary conditional `cond ? whenTrue : whenFalse`. */
 data class IsPreprocessorExprTernary(

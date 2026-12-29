@@ -300,4 +300,10 @@ interface IsPreprocessorDirectiveEx : PsiNameIdentifierOwner {
      * expression the branch analysis could compute (e.g. `#ifexist MyDir + "\file.iss"`).
      */
     fun resolveRelativeFile(path: String): com.intellij.openapi.vfs.VirtualFile?
+
+    /**
+     * Whether [path] is a network path that [resolveRelativeFile] refuses to look up because the project is not
+     * trusted. Its `null` then means "unknown" rather than "does not exist".
+     */
+    fun isBlockedPath(path: String): Boolean
 }

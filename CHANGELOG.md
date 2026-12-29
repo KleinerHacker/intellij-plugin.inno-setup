@@ -4,8 +4,45 @@
 
 ## [Unreleased]
 
+### Security
+
+- **No building or running in projects you do not trust.** A script can start arbitrary programs while it is compiled.
+  In a project opened in Safe Mode, the plugin therefore no longer starts the Inno Setup compiler or an installer; the
+  build and run entries are disabled and say why. Trust the project to use them.
+- **Network paths are not opened in projects you do not trust.** Opening a script that refers to `\\server\share\…` made
+  Windows contact that server. In Safe Mode such paths are now marked as "not checked", and an `#ifexist` on them stays
+  undecided. The share the project itself is located on and mapped network drives keep working.
+- **Environment variables are not sent to network shares.** While checking file paths, the editor no longer inserts
+  environment variables or directory constants into a path on a foreign network share, not even in a trusted project.
+- **Small files can no longer freeze the IDE.** Includes and `#define`s that multiply each other could grow until the IDE
+  ran out of memory. The editor now stops at 5 MB, 1000 included files or 64 nested levels and says so on the `#include`
+  line; `#define` values beyond a sensible size count as not computable. Building is not affected.
+- **Quick documentation shows `#define` values as plain text.** HTML inside a value was rendered before, which could load
+  images from the internet.
+- **Names and paths from a project are shown as plain text.** HTML in the name of a build configuration or in the path of a
+  script was rendered in menus, dialogs and the banner above the editor, which could load images from the internet.
+- **Unusual script lines no longer block or crash the analysis.** Paths with very many `{`, very long preprocessor lines and
+  extremely nested expressions could take minutes or fail. An expression that is nested too deeply or has more than 1,000
+  operators is now marked in the editor and not analyzed. Building is not affected.
+- **Large files made of many small definitions no longer exhaust the IDE.** The effort for one script is now limited as a
+  whole: once its `#define`s need too much memory or time, the remaining values count as not computable. Values shown at the
+  end of a line are cut after 200 characters. Building is not affected.
+- **Opening a project with unusually large or malformed files stays fast.** Language files above 5 MB and build
+  configurations above 1 MB are not read, `compiler:` paths of language files are only looked up inside the Inno Setup
+  directory, and long lines of incomplete `#include`s or `{` no longer slow the editor down.
+- **A run launches the installer that was just built.** If the output directory held several programs, any of them could be
+  started. Now the most recent one is used and, after a compilation, only a file written by it. The memory of what is
+  already built moved to the workspace file, so every script is compiled once more after the update.
+
+### Changed
+
+- **Inlining an `#include` shows the full path** before it deletes the included file, and no longer offers to delete files
+  outside the project.
+- **The Inno Setup settings page stays responsive.** The installation directory is now checked in the background.
+
 ### Fixed
 
+- **An empty `OutputDir=` no longer takes the next line as its value** when the plugin looks for the generated installer.
 - **Plugin did not load.** The IDE refused to load the plugin with "Cannot resolve
   /META-INF/inno-setup-preprocessor.xml", because the language modules were packed into a sub folder of the plugin
   where the plugin descriptor could not reach them. They are now shipped next to the main plugin JAR again.

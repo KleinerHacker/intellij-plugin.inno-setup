@@ -26,6 +26,8 @@ import com.intellij.ui.components.ActionLink
 import com.intellij.ui.dsl.listCellRenderer.listCellRenderer
 import com.intellij.util.ui.JBUI
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsNetworkPaths
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.build.IsScriptCollector
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
@@ -44,10 +46,13 @@ class IsRunConfigurationEditor(private val project: Project) : SettingsEditor<Is
 
     // Editable combo: lets the user pick any project `.iss` (including included ones) or type a path,
     // which is required to create a run configuration from scratch.
-    private val scriptCombo = ComboBox<String>().apply { isEditable = true }
+    private val scriptCombo = ComboBox<String>().apply {
+        isEditable = true
+        renderer = plainRenderer()
+    }
 
     private val languageLabel = JLabel(PluginBundle.message("run.config.editor.language") + ":")
-    private val languageCombo = ComboBox<String>()
+    private val languageCombo = ComboBox<String>().apply { renderer = plainRenderer() }
     private val languageRow = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
         alignmentX = Component.LEFT_ALIGNMENT
         add(languageLabel)
@@ -174,7 +179,8 @@ class IsRunConfigurationEditor(private val project: Project) : SettingsEditor<Is
     private fun loadLanguages(scriptPath: String) {
         languageCombo.removeAllItems()
         languageCombo.addItem(PluginBundle.message("run.config.editor.language.default"))
-        if (scriptPath.isBlank()) {
+        val trusted = IsProjectTrustService.getInstance(project).isTrusted()
+        if (scriptPath.isBlank() || IsNetworkPaths.isBlocked(scriptPath, project.basePath, trusted)) {
             languageRow.isVisible = false
             return
         }
@@ -214,4 +220,9 @@ class IsRunConfigurationEditor(private val project: Project) : SettingsEditor<Is
     }
 
     override fun createEditor(): JComponent = panel
+
+    /** Shows the entries as plain text; the default renderer would treat a value starting with `<html>` as HTML. */
+    @Suppress("UNCHECKED_CAST")
+    private fun plainRenderer(): ListCellRenderer<String> =
+        listCellRenderer<String>("") { text(value) } as ListCellRenderer<String>
 }

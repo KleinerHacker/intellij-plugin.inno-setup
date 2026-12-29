@@ -24,11 +24,11 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.TokenType
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsAnnotationSink
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludePaths
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.PlatformAnnotationSink
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.reference.IsPreprocessorExpressionReference
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.reference.IsPreprocessorForVariableReference
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.reference.IsPreprocessorMacroParameterReference
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression.*
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirectiveEx
@@ -40,6 +40,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.quickf
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsPreprocessorService
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.types.IsPreprocessorPragmaArgument
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.types.IsPreprocessorPragmaSpec
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 
 /**
  * Annotates Inno Setup PSI elements with validation and highlighting information.
@@ -365,7 +366,7 @@ class IsPreprocessorAnnotator : Annotator {
         val hostFile = InjectedLanguageManager.getInstance(directive.project)
             .getTopLevelFile(directive.containingFile).asIsppHostFile()
         if (hostFile != null) {
-            val problem = IsPreprocessorConditionalStructure.structureOf(hostFile).problems[directive]
+            val problem = directive.hostLineOffset?.let { hostFile.preprocessorFileData.conditionalProblems[it] }
             if (problem != null) {
                 val keywordNode = directive.identifier
                 val keyword = keywordNode?.text ?: "if"
@@ -553,7 +554,8 @@ class IsPreprocessorAnnotator : Annotator {
 
         val hostFile = InjectedLanguageManager.getInstance(directive.project)
             .getTopLevelFile(directive.containingFile).asIsppHostFile() ?: return
-        val problem = IsPreprocessorSubroutineStructure.structureOf(hostFile).problems[directive] ?: return
+        val problem =
+            directive.hostLineOffset?.let { hostFile.preprocessorFileData.subroutineProblems[it] } ?: return
         val keywordNode = directive.identifier
         val message = when (problem) {
             IsSubroutineProblem.UnterminatedSub -> "Unterminated #sub: missing #endsub"
@@ -779,11 +781,31 @@ class IsPreprocessorAnnotator : Annotator {
         }
 
         val baseDir = hostFile?.virtualFile?.parent
-        val target = baseDir?.let { IsIncludePaths.resolve(it, path) }
+        if (baseDir != null && IsIncludePaths.isBlocked(directive.project, baseDir, path)) {
+            holder.newAnnotation(
+                HighlightSeverity.WEAK_WARNING,
+                PluginBundle.message("annotation.network_path.untrusted", path)
+            )
+                .range(pathRange)
+                .create()
+            return
+        }
+
+        val target = baseDir?.let { IsIncludePaths.resolve(directive.project, it, path) }
         if (target == null) {
             holder.newAnnotation(HighlightSeverity.ERROR, "Included file not found: '$path'")
                 .range(pathRange)
                 .textAttributes(IsPreprocessorAnnotatorHighlighting.UNKNOWN_REFERENCE)
+                .create()
+            return
+        }
+
+        if (IsIncludeLimits.isTooLarge(target)) {
+            holder.newAnnotation(
+                HighlightSeverity.WEAK_WARNING,
+                PluginBundle.message("annotation.include.too_large", IsIncludeLimits.MAX_SIZE_MB)
+            )
+                .range(pathRange)
                 .create()
             return
         }
@@ -1017,17 +1039,8 @@ class IsPreprocessorAnnotator : Annotator {
             .getTopLevelFile(directive.containingFile).asIsppHostFile()
         // #define/#dim names are referenceable everywhere; #sub names are *not* — a subroutine may only be
         // invoked as the body of a #for loop, so its name is tracked separately and validated below.
-        val definedNames = hostFile?.isppDirectives
-            ?.mapNotNull { d ->
-                val dex = d as? IsPreprocessorDirectiveEx ?: return@mapNotNull null
-                // An array element `#define Name[i]` is a usage, not a declaration; the `#dim` declares the name.
-                if (dex.isArrayElementDefine()) null
-                else dex.getArrayName() ?: dex.getDefineName()
-            }
-            ?.toSet() ?: emptySet()
-        val subNames = hostFile?.isppDirectives
-            ?.mapNotNull { (it as? IsPreprocessorDirectiveEx)?.getSubroutineName() }
-            ?.toSet() ?: emptySet()
+        // An array element `#define Name[i]` is a usage, not a declaration; the `#dim` declares the name.
+        val declared = hostFile?.preprocessorFileData
         val spec = service<IsPreprocessorService>().spec
 
         // The directive-relative range of the #for body slot (where a #sub call is legitimate), or null.
@@ -1042,7 +1055,7 @@ class IsPreprocessorAnnotator : Annotator {
         refs.forEach { ref ->
             val name = ref.canonicalText
             val range = ref.rangeInElement.shiftRight(directive.textRange.startOffset)
-            if (definedNames.any { it.equals(name, ignoreCase = true) }) return@forEach
+            if (declared != null && declared.declaresSymbol(name)) return@forEach
             val knownBuiltin = spec.builtinFunctions.any { it.name.equals(name, ignoreCase = true) } ||
                     spec.predefinedVariables.any { it.name.equals(name, ignoreCase = true) }
             if (knownBuiltin) return@forEach
@@ -1052,7 +1065,7 @@ class IsPreprocessorAnnotator : Annotator {
             if (hostFile?.isExternalPreprocessorSymbol(name) == true) return@forEach
 
             // A #sub name: valid only when it is the #for body; anywhere else it is a misuse, not a value.
-            if (subNames.any { it.equals(name, ignoreCase = true) }) {
+            if (declared != null && name in declared.subroutines) {
                 if (forBodyRange != null && ref.rangeInElement.startOffset in forBodyRange) return@forEach
                 holder.newAnnotation(
                     HighlightSeverity.ERROR,
@@ -1402,7 +1415,7 @@ class IsPreprocessorAnnotator : Annotator {
 
     /** Host-file offset (declaration order) of [directive], or [Int.MAX_VALUE] when it cannot be located. */
     private fun currentDirectiveOrder(directive: IsPreprocessorDirective, hostFile: PsiFile?): Int =
-        hostFile?.isppDirectivesWithHostOffset?.firstOrNull { it.first === directive }?.second ?: Int.MAX_VALUE
+        (if (hostFile == null) null else directive.hostLineOffset) ?: Int.MAX_VALUE
 
     private fun isDefineUsed(directive: IsPreprocessorDirective, name: String): Boolean {
         val injMgr = InjectedLanguageManager.getInstance(directive.project)
@@ -1413,16 +1426,7 @@ class IsPreprocessorAnnotator : Annotator {
 
         // Check cross-references inside other #define expressions. A #undef references the #define but is
         // not a real use, so it must not suppress the "never used" warning.
-        return hostFile.isppDirectives
-            .filter { it !== directive }
-            .filter { (it as? IsPreprocessorDirectiveEx)?.isUndef() != true }
-            .any { other ->
-                other.references.any { ref ->
-                    // A macro parameter that happens to share the name is a local symbol, not a use.
-                    ref !is IsPreprocessorMacroParameterReference &&
-                            ref.canonicalText.equals(name, ignoreCase = true)
-                }
-            }
+        return hostFile.isUsedOnAnotherLine(name, directive.hostLineOffset ?: return true)
     }
 
     private fun highlight(range: TextRange, key: TextAttributesKey, holder: IsAnnotationSink) =

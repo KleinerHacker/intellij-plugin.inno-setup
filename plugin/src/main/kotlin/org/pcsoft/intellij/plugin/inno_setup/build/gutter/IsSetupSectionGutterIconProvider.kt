@@ -28,6 +28,7 @@ import org.pcsoft.intellij.plugin.inno_setup.build.action.IsScriptRunAction
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionTitle
+import org.pcsoft.intellij.plugin.inno_setup.types.IsPlainUiText
 import java.awt.event.MouseEvent
 import javax.swing.Icon
 
@@ -79,7 +80,7 @@ class IsSetupSectionGutterIconProvider : LineMarkerProvider {
         val step = object : BaseListPopupStep<IsBuildConfiguration>(
             PluginBundle.message("gutter.run_setup.popup_title"), configs
         ) {
-            override fun getTextFor(value: IsBuildConfiguration): String = value.name
+            override fun getTextFor(value: IsBuildConfiguration): String = IsPlainUiText.of(value.name)
             override fun getIconFor(value: IsBuildConfiguration): Icon = IsBuildConfigurationActions.ICON
 
             override fun onChosen(selectedValue: IsBuildConfiguration, finalChoice: Boolean): PopupStep<*>? =

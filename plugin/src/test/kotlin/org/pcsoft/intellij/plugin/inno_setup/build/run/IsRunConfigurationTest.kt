@@ -13,9 +13,13 @@
 package org.pcsoft.intellij.plugin.inno_setup.build.run
 
 import com.intellij.execution.configurations.RuntimeConfigurationException
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.testFramework.replaceService
 import org.jdom.Element
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.test.IsTimedBasePlatformTestCase
 import java.io.File
 import java.io.File.createTempFile
@@ -229,5 +233,76 @@ class IsRunConfigurationTest : IsTimedBasePlatformTestCase() {
 
         assertEquals(IsBuildConfiguration.DEFAULT_DEBUG_NAME, created.buildConfigurationName)
         assertEquals(mapOf("DEBUG" to null), created.buildConfiguration()?.symbols)
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    // ── network paths ────────────────────────────────────────────────────────────
+
+    /** A shared run configuration must not be able to name a foreign server in an untrusted project. */
+    fun testValidationRejectsForeignNetworkScriptWithoutTrust() {
+        setTrusted(false)
+        assertEquals(
+            PluginBundle.message("run.config.error.untrusted_path", FOREIGN_SCRIPT),
+            validationMessage(FOREIGN_SCRIPT)
+        )
+    }
+
+    /** With trust the script is looked up and reported as missing like any other. */
+    fun testValidationLooksUpForeignNetworkScriptWithTrust() {
+        setTrusted(true)
+        assertEquals(
+            PluginBundle.message("run.config.error.script_missing", FOREIGN_SCRIPT),
+            validationMessage(FOREIGN_SCRIPT)
+        )
+    }
+
+    private fun validationMessage(path: String, buildConfig: String? = null): String? = try {
+        config().apply {
+            scriptPath = path
+            buildConfig?.let { buildConfigurationName = it }
+        }.checkConfiguration()
+        null
+    } catch (e: RuntimeConfigurationException) {
+        e.localizedMessage
+    }
+
+    private companion object {
+        const val FOREIGN_SCRIPT = "//localhost/no-such-share/setup.iss"
+    }
+
+    // ── HTML in messages ─────────────────────────────────────────────────────────
+
+    /**
+     * The run configuration dialog renders validation messages as HTML. A script path from a shared run configuration
+     * must therefore arrive escaped, both when the file is missing and when it is on a blocked network share.
+     */
+    fun testValidationEscapesHtmlInScriptPath() {
+        val missing = "/no-such-dir/<img src='x'>.iss"
+        assertEquals(
+            PluginBundle.message("run.config.error.script_missing", StringUtil.escapeXmlEntities(missing)),
+            validationMessage(missing)
+        )
+
+        setTrusted(false)
+        assertFalse(validationMessage("//localhost/no-such-share/<img src='x'>.iss")!!.contains("<"))
+    }
+
+    /** The same applies to the name of a build configuration that does not exist. */
+    fun testValidationEscapesHtmlInBuildConfigurationName() {
+        val script = existingScript()
+        try {
+            val message = validationMessage(script.absolutePath, "<html><img src='x'>")!!
+            assertFalse(message, message.contains("<"))
+            assertTrue(message, message.contains("&lt;img"))
+        } finally {
+            script.delete()
+        }
     }
 }

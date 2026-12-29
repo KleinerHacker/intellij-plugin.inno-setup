@@ -24,3 +24,8 @@ Internal language identifier, e.g. `english`, `german`. Referenced by the `Langu
 
 Path to the ISL message file. Use `compiler:Default.isl` for the built-in English messages, or
 `compiler:Languages\German.isl` for one of the bundled translations.
+
+A path on a network share is not checked while the project is not trusted (**Safe Mode**), unless the project itself is
+located on that share. Environment variables (`{%NAME}`) and directory constants are never inserted into a path on a
+foreign network share for the check, not even in a trusted project. Both also apply to every other file or directory
+parameter, for example `Source` in `[Files]`.

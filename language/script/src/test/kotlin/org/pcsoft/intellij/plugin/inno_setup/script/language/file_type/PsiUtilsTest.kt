@@ -12,7 +12,11 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.script.language.file_type
 
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
+import org.pcsoft.intellij.plugin.inno_setup.script.settings.IsSettingsService
 import org.pcsoft.intellij.plugin.inno_setup.script.test.IsTimedBasePlatformTestCase
+import java.io.File
+import java.nio.file.Files
 
 class PsiUtilsTest : IsTimedBasePlatformTestCase() {
 
@@ -37,4 +41,38 @@ class PsiUtilsTest : IsTimedBasePlatformTestCase() {
         assertNull(file.languageId("DoesNotExist.isl"))
     }
 
+    /**
+     * A language file is a few kilobytes in size. One that exceeds the limit for included files is not read, even though it
+     * contains an identifier right at its beginning.
+     */
+    fun testTooLargeMessagesFileIsNotRead() {
+        val padding = "; ${"x".repeat(98)}\n".repeat((IsIncludeLimits.MAX_SIZE / 100).toInt() + 1)
+        myFixture.addFileToProject("Large.isl", "[LangOptions]\nLanguageID=\$0407\n$padding")
+        val file = myFixture.configureByText("script.iss", "[Setup]\nAppName=Test\n") as IsScriptFile
+        assertNull(file.languageId("Large.isl"))
+    }
+
+    /**
+     * `compiler:` refers to the Inno Setup directory. A path below it is read, also with `..` inside, while one leading out
+     * of the directory is not.
+     */
+    fun testCompilerPathStaysInsideTheInstallation() {
+        val root = Files.createTempDirectory("inno-lang").toFile()
+        val settings = IsSettingsService.getInstance().state
+        val configured = settings.installationPath
+        try {
+            val installation = File(root, "inno").apply { File(this, "Languages").mkdirs() }
+            File(installation, "Inside.isl").writeText("[LangOptions]\nLanguageID=\$0407\n")
+            File(root, "Outside.isl").writeText("[LangOptions]\nLanguageID=\$0407\n")
+            settings.installationPath = installation.path
+
+            val noContext: IsScriptFile? = null
+            assertEquals(0x0407, noContext.languageId("compiler:Inside.isl"))
+            assertEquals(0x0407, noContext.languageId("compiler:Languages\\..\\Inside.isl"))
+            assertNull(noContext.languageId("compiler:..\\Outside.isl"))
+        } finally {
+            settings.installationPath = configured
+            root.deleteRecursively()
+        }
+    }
 }

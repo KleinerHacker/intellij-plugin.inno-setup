@@ -28,15 +28,19 @@ import java.security.MessageDigest
  * ([org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunProcessHandler]) and to skip unchanged
  * scripts during the regular project build ([IsCompilerService]).
  *
- * All functions operate purely on the filesystem (no PSI/project), so they are unit-testable.
+ * All functions operate purely on the filesystem (no PSI/project), so they are unit-testable. Includes on network
+ * shares are read as well: hashing is part of a build, which only ever runs in a trusted project.
  */
 object IsScriptHasher {
 
-    // MessagesFile: "path" | MessagesFile: path  (within [Languages] entries)
+    // MessagesFile: "path" | MessagesFile: path  (within [Languages] entries), on a single line
     private val MESSAGES_FILE = Regex(
-        """MessagesFile\s*:\s*(?:"([^"]+)"|([^;\r\n]+))""",
+        """MessagesFile[ \t]*:[ \t]*(?:"([^"\r\n]+)"|([^;\r\n]+))""",
         RegexOption.IGNORE_CASE
     )
+
+    /** Number of bytes read at once when hashing a file. */
+    private const val BUFFER_SIZE = 64 * 1024
 
     /**
      * Collects every file participating in the compilation of [topLevelScript]. Returns a distinct,
@@ -90,17 +94,28 @@ object IsScriptHasher {
         for (file in files.sortedBy { canonical(it) }) {
             digest.update(canonical(file).toByteArray(Charsets.UTF_8))
             digest.update(0)
-            runCatching { file.readBytes() }.getOrNull()?.let { digest.update(it) }
+            runCatching { digest.updateWith(file) }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Adds the content of [file] piece by piece, so that even a huge file is never held in memory. */
+    private fun MessageDigest.updateWith(file: File) = file.inputStream().use { input ->
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            update(buffer, 0, count)
+        }
     }
 
     private fun collectLanguageFiles(text: String, scriptDir: File?, installPath: String?): List<File> =
         MESSAGES_FILE.findAll(text).mapNotNull { m ->
             val raw = (m.groupValues[1].takeIf { it.isNotEmpty() } ?: m.groupValues[2]).trim()
             if (raw.isEmpty()) return@mapNotNull null
-            val expanded = IsMessagesFileResolver.expandValue(raw, emptyList(), scriptDir) ?: return@mapNotNull null
-            (IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath) as? IsResolveResult.Ok)?.file
+            val expanded = IsMessagesFileResolver.expandPath(raw, emptyList(), scriptDir) ?: return@mapNotNull null
+            val result = IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath, trusted = true)
+            (result as? IsResolveResult.Ok)?.file
         }.toList()
 
     private fun resolveRelative(baseDir: File?, path: String): File? {

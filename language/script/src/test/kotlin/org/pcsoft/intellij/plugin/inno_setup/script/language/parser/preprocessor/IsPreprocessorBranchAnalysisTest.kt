@@ -14,8 +14,10 @@ package org.pcsoft.intellij.plugin.inno_setup.script.language.parser.preprocesso
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.replaceService
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsBranchState
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorBranchAnalysis
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
 import org.pcsoft.intellij.plugin.inno_setup.script.test.IsTimedBasePlatformTestCase
 
@@ -238,4 +240,87 @@ class IsPreprocessorBranchAnalysisTest : IsTimedBasePlatformTestCase() {
         )
         assertEquals("The undecidable condition must be reported", 1, analysis.unknown.size)
     }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    // ── network paths in untrusted projects ────────────────────────────────────
+
+    /**
+     * Without trust the existence of a network file is unknown, not negative: neither `#ifexist` nor `#ifnexist`
+     * may grey out a branch. This also holds for a file name computed from a `#define`.
+     */
+    fun testIfExistOnForeignNetworkPathIsUndecidableWithoutTrust() {
+        setTrusted(false)
+        val path = "//localhost/no-such-share/a.iss"
+        assertStates("#ifexist \"$path\"\n#endif\n", IsBranchState.UNKNOWN)
+        assertStates("#ifnexist \"$path\"\n#endif\n", IsBranchState.UNKNOWN)
+        assertStates("#define P \"$path\"\n#ifexist P\n#endif\n", IsBranchState.UNKNOWN)
+    }
+
+    /**
+     * The cached analysis of an untouched file is recomputed once the project becomes trusted. As in the IDE, the
+     * service stays the same object and only its state changes, because the cache observes that object.
+     */
+    fun testIfExistIsDecidedAfterTheProjectBecameTrusted() {
+        var trusted = false
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+
+        val file = analyze("#ifexist \"//localhost/no-such-share/a.iss\"\n#endif\n")
+        assertEquals(listOf(IsBranchState.UNKNOWN), IsPreprocessorBranchAnalysis.analyze(file).states.values.toList())
+
+        trusted = true
+        assertEquals(listOf(IsBranchState.INACTIVE), IsPreprocessorBranchAnalysis.analyze(file).states.values.toList())
+    }
+
+    // ── limits ─────────────────────────────────────────────────────────────────
+
+    /**
+     * A value that grows beyond the limits is unknown, not wrong: a condition on it stays undecidable, and neither
+     * branch may be greyed out.
+     */
+    fun testConditionOnTooLongValueIsUndecidable() {
+        val defines = (1..40).joinToString("") { "#define A$it A${it - 1} + A${it - 1}\n" }
+        assertStates("#define A0 \"x\"\n$defines#if A40 == \"x\"\n#endif\n", IsBranchState.UNKNOWN)
+    }
+
+    /**
+     * A condition that is nested too deeply is not evaluated at all. Its branch must stay undecided rather than being
+     * greyed out, and the conditions after it are decided as usual.
+     */
+    fun testTooDeeplyNestedConditionIsUndecidable() {
+        val nested = "(".repeat(300) + "1" + ")".repeat(300)
+        assertStates("#if $nested\n#endif\n#if 1\n#endif\n", IsBranchState.UNKNOWN, IsBranchState.ACTIVE)
+    }
+
+    /**
+     * Each value is within the limit of a single string, but hundreds of them together are not. Values that no longer fit
+     * are unknown, so a condition on them stays undecidable; one on an early value is still decided.
+     */
+    fun testConditionOnValueBeyondTheLimitOfTheFileIsUndecidable() {
+        val doubling = (1..16).joinToString("") { "#define A$it A${it - 1} + A${it - 1}\n" }
+        val copies = (1..300).joinToString("") { "#define B$it A16\n" }
+        assertStates(
+            "#define A0 \"x\"\n$doubling$copies#if B1 == \"x\"\n#endif\n#if B300 == \"x\"\n#endif\n",
+            IsBranchState.INACTIVE, IsBranchState.UNKNOWN,
+        )
+    }
+
+    /**
+     * An expression may ask for several names with `defined(…)`, which are all replaced by their truth value before the rest
+     * is computed. Names of different length must not disturb each other.
+     */
+    fun testSeveralDefinedCallsInOneCondition() = assertStates(
+        "#define LongName\n#if defined(LongName) && !defined(X) && defined( LongName )\n#endif\n" +
+                "#if defined(X) || defined(Y)\n#endif\n",
+        IsBranchState.ACTIVE, IsBranchState.INACTIVE,
+    )
 }

@@ -14,10 +14,14 @@ package org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.impl.DebugUtil
 import com.intellij.psi.util.PsiTreeUtil
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorFileType
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
+import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionConstant
 import org.pcsoft.intellij.plugin.inno_setup.script.test.IsTimedBasePlatformTestCase
 
 class IsSectionParserTest : IsTimedBasePlatformTestCase() {
@@ -115,5 +119,51 @@ class IsSectionParserTest : IsTimedBasePlatformTestCase() {
         myFixture.configureByFile("structure/structure.iss")
         val actualTree = DebugUtil.psiToString(issFile(), false).trimEnd()
         assertSameLinesWithFile("$testDataPath/structure/structure.iss.tree", actualTree)
+    }
+
+    /** Constants inside constants, as Inno Setup allows them, are kept as separate elements of the tree. */
+    fun testNestedConstantsAreParsed() {
+        myFixture.configureByText(IsScriptFileType.INSTANCE, "[Setup]\nAppName={cm:A,{cm:B,{app}}}\n")
+        val constants = PsiTreeUtil.collectElementsOfType(issFile(), IsSectionConstant::class.java)
+        assertEquals(setOf("{cm:A,{cm:B,{app}}}", "{cm:B,{app}}", "{app}"), constants.map { it.text }.toSet())
+    }
+
+    /**
+     * Constants nested deeper than any script needs them: the innermost ones are still recognized, the outer braces become
+     * plain text, and neither causes an error.
+     */
+    fun testTooDeeplyNestedConstantsAreText() {
+        myFixture.configureByText(
+            IsScriptFileType.INSTANCE, "[Setup]\nAppName=" + "{a,".repeat(200) + "x" + "}".repeat(200) + "\nAppVersion=1\n"
+        )
+        val file = issFile()
+        val constants = PsiTreeUtil.collectElementsOfType(file, IsSectionConstant::class.java)
+        assertTrue("Unexpected number of constants: ${constants.size}", constants.size in 20..100)
+        assertTrue(PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())
+        assertEquals(2, file.findSection("Setup")?.directiveEntryList?.size)
+    }
+
+    /**
+     * A line of opening braces that are never closed. Each of them could start a constant, so the parser must not follow
+     * all of them to the end of the line; the entry after it has to be found as usual.
+     */
+    fun testManyUnclosedBracesAreParsedQuickly() {
+        val file = PsiFileFactory.getInstance(project).createFileFromText(
+            "braces.iss", IsScriptFileType.INSTANCE, "[Setup]\nAppName=" + "{a".repeat(20_000) + "\nAppVersion=1\n"
+        ) as IsScriptFile
+        val start = System.nanoTime()
+        assertEquals(2, file.findSection("Setup")?.directiveEntryList?.size)
+        assertTrue("Parsing took too long", System.nanoTime() - start < 60_000_000_000)
+    }
+
+    /** The same for the braces inside a preprocessor line, which has a parser of its own. */
+    fun testManyUnclosedBracesInDirectiveAreParsedQuickly() {
+        val file = PsiFileFactory.getInstance(project).createFileFromText(
+            "braces.ispp", IsPreprocessorFileType.INSTANCE, "#define X " + "{a".repeat(20_000)
+        )
+        val start = System.nanoTime()
+        assertNotNull(PsiTreeUtil.findChildOfType(file, IsPreprocessorDirective::class.java))
+        assertTrue(PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())
+        assertTrue("Parsing took too long", System.nanoTime() - start < 60_000_000_000)
     }
 }

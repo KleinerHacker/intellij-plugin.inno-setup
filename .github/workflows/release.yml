@@ -5,8 +5,9 @@ on:
     tags:
       - '*'
 
+# Read access only; the two jobs that write to the repository request it themselves.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Head of the whole release pipeline: nothing is built, tested or published before the CHANGELOG.md is
@@ -17,17 +18,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Verify changelog entry for the release version
+        # The tag name is handed over as an environment variable in every step, never inserted into the script:
+        # a tag may contain characters the shell would execute.
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
+          # The version ends up in Gradle arguments, file names and a URL, so only plain version characters are valid.
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+            echo "ERROR: Tag name contains characters that are not allowed in a version"
+            exit 1
+          fi
           if [ ! -f CHANGELOG.md ]; then
             echo "ERROR: CHANGELOG.md not found"
             exit 1
           fi
           # Same extraction the release job uses: everything between `## [TAG]` and the next `## [` heading.
-          NOTES=$(awk "/^## \[$TAG\]/{found=1; next} found && /^## \[/{exit} found{print}" CHANGELOG.md)
+          NOTES=$(awk 'index($0, "## [" ENVIRON["TAG"] "]") == 1 {found=1; next} found && /^## \[/ {exit} found {print}' CHANGELOG.md)
           if [ -z "$(echo "$NOTES" | tr -d '[:space:]')" ]; then
             echo "ERROR: No changelog entry found for tag $TAG — add a '## [$TAG]' section to CHANGELOG.md"
             exit 1
@@ -39,8 +48,7 @@ jobs:
     needs: changelog
 
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # JDK, executable wrapper and Gradle caches come from the shared composite action, like in ci.yml.
       - uses: ./.github/actions/setup-gradle
 
@@ -59,7 +67,7 @@ jobs:
           arguments: cyclonedxBom --stacktrace
 
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom
           path: plugin/build/reports/cyclonedx/bom.xml
@@ -78,7 +86,7 @@ jobs:
     steps:
       # The local composite action can only be resolved once the repo is on disk.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
@@ -102,14 +110,14 @@ jobs:
       # .github/actions/setup-gradle.
       - name: Save shared build cache
         if: always()
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           enableCrossOsArchive: true
           path: ${{ github.workspace }}/.gradle-build-cache
           key: gradle-build-cache-${{ github.run_id }}
 
       - name: Upload plugin artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: plugin-distribution
           path: plugin/build/distributions/*.zip
@@ -126,7 +134,7 @@ jobs:
     steps:
       # The local composite action can only be resolved once the repo is on disk.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
@@ -147,7 +155,7 @@ jobs:
       #                 (idea.split.test.logs=true, see the module build scripts)
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-report-developer
           path: |
@@ -183,13 +191,13 @@ jobs:
     steps:
       # The local composite action can only be resolved once the repo is on disk.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
       # The build tests compile through the plugin's own pipeline, which needs a real compiler.
       - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
+        run: choco install innosetup --version=6.7.1 --no-progress -y
         shell: pwsh
 
       # -Pversion mirrors the build job so both see identical task inputs.
@@ -209,7 +217,7 @@ jobs:
       # See the developer job above for what each of the three paths contributes.
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-report-integration
           path: |
@@ -238,7 +246,7 @@ jobs:
     needs: tests
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
@@ -251,7 +259,7 @@ jobs:
 
       - name: Upload verification report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: plugin-verification-report
           path: '**/build/reports/pluginVerifier/**'
@@ -262,18 +270,15 @@ jobs:
     needs: changelog
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: 3.x
-
-      - name: Pip Update
-        run: pip install --upgrade pip
+          python-version: '3.15'
 
       - name: Set up JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'
@@ -298,22 +303,21 @@ jobs:
   deploy-docs:
     runs-on: ubuntu-latest
     needs: validate-docs
+    permissions:
+      contents: write   # pushes to the gh-pages branch
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: 3.x
-
-      - name: Pip Update
-        run: pip install --upgrade pip
+          python-version: '3.15'
 
       - name: Set up JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'
@@ -331,8 +335,9 @@ jobs:
       # gradle action takes one flat argument line and cannot carry an if/else.
       - name: Determine deployment arguments
         id: args
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
           if [[ "$TAG" =~ ^v?[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
             echo "gradle=deployDocs -Pversion=$TAG --stacktrace --info" >> "$GITHUB_OUTPUT"
           else
@@ -357,9 +362,9 @@ jobs:
       - verify-plugin
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'
@@ -392,8 +397,8 @@ jobs:
           KEYSTORE_PASSWORD_FILE: ${{ runner.temp }}/keystore.pass
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           PUBLISH_TOKEN_FILE: ${{ runner.temp }}/publish.token
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
           if [[ "$TAG" =~ ^(0|[a-zA-Z]) ]]; then CHANNEL="eap"; else CHANNEL="default"; fi
           ./gradlew publishPlugin -Pversion="$TAG" -PpublishChannel="$CHANNEL" --stacktrace
         continue-on-error: true
@@ -413,9 +418,9 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'
@@ -430,8 +435,9 @@ jobs:
       - name: Publish library modules to GitHub Packages
         env:
           GITHUB_ACTOR: ${{ github.actor }}
+          TAG: ${{ github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew publishAllPublicationsToGitHubPackagesRepository -Pversion=${{ github.ref_name }} --stacktrace
+        run: ./gradlew publishAllPublicationsToGitHubPackagesRepository "-Pversion=$TAG" --stacktrace
         continue-on-error: true
 
   release:
@@ -439,26 +445,29 @@ jobs:
     needs:
       - publish-marketplace
       - publish-packages   # GitHub release only after the library artifacts are published
+    permissions:
+      contents: write   # creates the GitHub release
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Download plugin artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: plugin-distribution
           path: build/distributions/
 
       - name: Download SBOM artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: sbom
           path: build/reports/cyclonedx/
 
       - name: Extract changelog
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
-          NOTES=$(awk "/^## \[$TAG\]/{found=1; next} found && /^## \[/{exit} found{print}" CHANGELOG.md)
+          NOTES=$(awk 'index($0, "## [" ENVIRON["TAG"] "]") == 1 {found=1; next} found && /^## \[/ {exit} found {print}' CHANGELOG.md)
           NOTES=$(echo "$NOTES" | sed '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba}')
           if [ -z "$NOTES" ]; then
             echo "ERROR: No changelog entry found for tag $TAG"
@@ -471,8 +480,8 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
           if [[ "$TAG" =~ ^(0|[a-zA-Z]) ]]; then
             gh release create "$TAG" build/distributions/*.zip build/reports/cyclonedx/bom.xml \
               --title "$TAG" \

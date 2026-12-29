@@ -52,12 +52,17 @@ object IsPreprocessorSubroutineStructure {
 
     private class Open(val opener: IsPreprocessorDirective, val openerLine: PsiElement)
 
-    fun structureOf(hostFile: PsiFile): IsSubroutineStructure {
+    /** The subroutine structure of [hostFile]. */
+    fun structureOf(hostFile: PsiFile): IsSubroutineStructure =
+        structureOf(preprocessorDirectivesWithHostLine(hostFile))
+
+    /** Same analysis over an already-collected directive list, see [IsPreprocessorConditionalStructure.structureOf]. */
+    fun structureOf(directivesWithLine: List<Pair<IsPreprocessorDirective, PsiElement>>): IsSubroutineStructure {
         val stack = ArrayDeque<Open>()
         val blocks = mutableListOf<IsSubroutineBlock>()
         val problems = mutableMapOf<IsPreprocessorDirective, IsSubroutineProblem>()
 
-        for ((directive, line) in preprocessorDirectivesWithHostLine(hostFile)) {
+        for ((directive, line) in directivesWithLine) {
             val ex = directive as? IsPreprocessorDirectiveEx ?: continue
             when {
                 ex.isSub() -> stack.addLast(Open(directive, line))

@@ -312,4 +312,26 @@ class IsPreprocessorExprTypeResolverTest {
         // The cycle guard must break recursion; the result is permissive (no stack overflow / false error).
         assertEquals(0, inference.errors.size)
     }
+
+    /**
+     * Macros calling the previous macro twice need 2^40 inferences for the last one. The resolver must give up after
+     * the maximum number of steps instead of blocking the editor, and still infer other expressions afterwards.
+     */
+    @Test(timeout = 30_000)
+    fun `doubling macro calls are given up`() {
+        val macros = (0..40).map {
+            val body = if (it == 0) "x + \"a\"" else "M${it - 1}(x) + M${it - 1}(x)"
+            IsPreprocessorExprFunctionMacroInfo.ofNames("M$it", listOf("x"), body, it)
+        }
+        val r = IsPreprocessorExprTypeResolver(
+            listOf(
+                IsPreprocessorExprDefineInfo("Short", "M2(\"b\")", 100),
+                IsPreprocessorExprDefineInfo("Long", "M40(\"b\")", 101),
+            ),
+            macros,
+        )
+        // Which type remains depends on where the limit is hit; that this returns at all is the point.
+        r.typeOfReference("Long", 200)
+        assertEquals(IsPreprocessorExprType.STR, r.typeOfReference("Short", 200))
+    }
 }

@@ -30,7 +30,8 @@ The plugin treats `#include` as a first-class reference:
   found or read.
 - **Automatic path updates** — renaming or moving the target file in the IDE updates the `#include` path.
 - **Inline `#include` content** — the **Alt+Enter** intention on an `#include` line replaces it with the
-  verbatim content of the file (one level only). You are then asked whether to delete the now-inlined file.
+  verbatim content of the file (one level only). You are then asked whether to delete the now-inlined file,
+  provided it belongs to the project.
 - **Extract selection to `#include` file** — select lines and move them into a new file next to the
   current script; the selection is replaced with an `#include` of the new file.
 - **Show Effective Script** — opens the fully include-resolved script in a read-only tab.
@@ -50,6 +51,15 @@ The `#include` line itself is checked: a missing or non-existent file, and a non
 are flagged as errors. Problems detected **inside** an included file (unknown directives, flags, undefined
 constants) are surfaced on the `#include` line of the including script, and required-section checks account
 for content contributed by includes.
+
+In a project that is not trusted (**Safe Mode**) a path on a network share (`\\server\share\…`) is not looked up, because
+that alone would contact the server. The line is marked as *not checked* instead of *not found*. Paths on the share the
+project itself is located on, and mapped network drives, are always resolved. Once you trust the project, all network
+paths work as usual.
+
+Very large scripts are only partly analyzed so that the editor stays responsive. An included file of more than 5 MB is not
+read, and a script is no longer expanded beyond 5 MB of text, 1000 included files or 64 nested levels. A hint on the
+`#include` line says so. The limits only affect the editor, not the build.
 
 ---
 

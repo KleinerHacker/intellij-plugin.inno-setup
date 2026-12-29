@@ -12,8 +12,10 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include
 
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import java.io.File
 
 /**
@@ -27,12 +29,22 @@ object IsIncludePaths {
      * The [VirtualFile] an `#include` path points to, or `null` when it does not exist. Relative paths are
      * resolved against [baseDir] within the same virtual file system (so `..`/subdirectories work); absolute
      * paths are looked up on the local file system.
+     *
+     * A path that [isBlocked] in [project] yields `null` as well, without the file system being touched.
      */
-    fun resolve(baseDir: VirtualFile, includePath: String): VirtualFile? {
+    fun resolve(project: Project, baseDir: VirtualFile, includePath: String): VirtualFile? {
+        if (isBlocked(project, baseDir, includePath)) return null
         val normalized = includePath.replace('\\', '/')
         return if (File(includePath).isAbsolute)
             LocalFileSystem.getInstance().findFileByPath(normalized)
         else
             baseDir.findFileByRelativePath(normalized)
     }
+
+    /**
+     * Whether [includePath] points to a foreign network share that must not be accessed because [project] is not
+     * trusted. Lets callers tell "not checked" apart from "does not exist".
+     */
+    fun isBlocked(project: Project, baseDir: VirtualFile, includePath: String): Boolean =
+        IsNetworkPaths.isForeign(includePath, baseDir.path) && !IsProjectTrustService.getInstance(project).isTrusted()
 }

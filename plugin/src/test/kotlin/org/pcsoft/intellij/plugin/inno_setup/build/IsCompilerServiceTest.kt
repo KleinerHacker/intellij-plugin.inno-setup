@@ -16,6 +16,8 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.task.TaskRunnerResults
+import com.intellij.testFramework.replaceService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.settings.IsSettingsService
 import org.pcsoft.intellij.plugin.inno_setup.test.IsTimedBasePlatformTestCase
 import java.io.File
@@ -86,5 +88,33 @@ class IsCompilerServiceTest : IsTimedBasePlatformTestCase() {
         } finally {
             state.installationPath = previous
         }
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    // ── trust ────────────────────────────────────────────────────────────────────
+
+    /**
+     * Without trust the build stops before doing anything: it fails and does not even save the open documents, which
+     * is the first step of every build.
+     */
+    fun testUntrustedProjectIsNotBuilt() {
+        setTrusted(false)
+        val file = myFixture.addFileToProject("setup.iss", "[Setup]\nAppName=x\n").virtualFile
+        val doc = FileDocumentManager.getInstance().getDocument(file)!!
+        WriteCommandAction.runWriteCommandAction(project) { doc.setText("[Setup]\nAppName=changed\n") }
+
+        assertEquals(TaskRunnerResults.FAILURE, project.service<IsCompilerService>().compileProject())
+        assertEquals(
+            TaskRunnerResults.FAILURE,
+            project.service<IsCompilerService>().compileScriptForRun(file, "/O-", hasArtifact = false)
+        )
+        assertTrue("an untrusted build must not save", doc in FileDocumentManager.getInstance().unsavedDocuments)
     }
 }

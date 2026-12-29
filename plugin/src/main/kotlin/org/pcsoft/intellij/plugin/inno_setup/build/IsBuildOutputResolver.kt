@@ -133,9 +133,10 @@ class IsBuildOutputResolver(private val project: Project) {
 
     companion object {
         // Matches an "OutputDir=..." directive anywhere in the script text. Read from raw text rather
-        // than PSI because the section lexer splits values on ':' and would truncate Windows paths.
+        // than PSI because the section lexer splits values on ':' and would truncate Windows paths. The pattern stays
+        // within one line and leaves trimming to the caller, so the time needed grows linearly with the text.
         private val OUTPUT_DIR =
-            Regex("""^\s*OutputDir\s*=\s*(.+?)\s*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+            Regex("""^[ \t]*OutputDir[ \t]*=(.*)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
 
         // ISPP variables that hold the directory of the file currently being processed.
         private val FILE_RELATIVE_VARIABLE = Regex("""\{#\s*(SourcePath|__DIR__)\s*}""", RegexOption.IGNORE_CASE)

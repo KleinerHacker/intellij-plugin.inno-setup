@@ -21,6 +21,12 @@ When **Compile .iss files on project build** is enabled in the
 time the IDE builds the project (e.g. via **Build → Build Project** or the hammer icon).
 Scripts that are included by other scripts are skipped automatically.
 
+### Projects That Are Not Trusted
+
+ISPP can start arbitrary programs while a script is compiled. In a project you opened in **Safe Mode** (the IDE's
+"Trust and Open Project?" question) the plugin therefore never starts ISCC: the context-menu actions are disabled with
+an explanatory tooltip, and the automatic build on project build stays out. Trust the project to enable building.
+
 ---
 
 ## Build Output Console

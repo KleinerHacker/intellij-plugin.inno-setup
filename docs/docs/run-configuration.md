@@ -60,7 +60,11 @@ configurations so the choice can be made right there.
    symbols and additional options of the selected build configuration.
 2. If the project's output mode is set to **Dry build**, the plugin redirects the output to a temporary
    directory automatically so a real installer is produced and can be launched.
-3. The generated `setup.exe` is executed; its process output is streamed to the **Run** tool window.
+3. The generated `setup.exe` is executed; its process output is streamed to the **Run** tool window. If the output directory
+   holds several programs, the one written last is taken. After a compilation, only a file written by it is launched.
 
 A build is reused only when the participating files, the output location **and** the content of the build
 configuration are unchanged since the last successful build.
+
+In a project that is not trusted (**Safe Mode**) nothing is compiled or launched; the run ends with a message instead.
+A script on a network share is not accessed there either, unless the project itself is located on that share.

@@ -83,6 +83,9 @@ class IsDefineValueInlayHintsProvider : InlayHintsProvider {
 
 }
 
+/** Longest value shown in a hint; the rest is replaced by an ellipsis. */
+internal const val MAX_HINT_LENGTH: Int = 200
+
 /**
  * All `#define` lines of [file] that carry a computed value, as host offset paired with the displayable value,
  * in document order.
@@ -120,9 +123,12 @@ private fun IsPreprocessorDirectiveEx.computedValueText(
     hostOffset: Int,
 ): String? {
     if (!isDefine() || isFunctionMacro() || isArrayElementDefine()) return null
+    val name = getDefineName() ?: return null
     val expression = getDefineExpressionText() ?: return null
     if (!isComputedExpression(expression)) return null
-    return resolver.evaluate(expression, hostOffset)?.display()
+    // Asked for by name, so that a value other lines have already needed is not computed again.
+    val text = resolver.valueOfReference(name, hostOffset + 1)?.display() ?: return null
+    return if (text.length <= MAX_HINT_LENGTH) text else text.take(MAX_HINT_LENGTH) + "…"
 }
 
 /**

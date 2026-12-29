@@ -71,8 +71,6 @@ internal object IsPreprocessorExpressionContext {
     // legitimate here (a subroutine may not be used anywhere else), so #sub names are offered only in this slot.
     private val FOR_BODY_PREFIX = Regex("^#\\s*for\\s+\\{[^}]*\\}\\s*[A-Za-z0-9_.\\-]*$", RegexOption.IGNORE_CASE)
 
-    private val WORD_TAIL = Regex("[A-Za-z0-9_.\\-]*$")
-
     /** Whether the caret sits in the body slot of a `#for {…} <body>` (the only place a #sub may be called). */
     fun isForBodyContext(params: CompletionParameters): Boolean {
         val offset = params.offset
@@ -105,7 +103,9 @@ internal object IsPreprocessorExpressionContext {
         ) return null
         if (linePrefix.count { it == '"' } % 2 == 1) return null
 
-        val typed = WORD_TAIL.find(linePrefix)?.value ?: ""
-        return result.withPrefixMatcher(typed)
+        return result.withPrefixMatcher(linePrefix.takeLastWhile { isWordPart(it) })
     }
+
+    private fun isWordPart(c: Char): Boolean =
+        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '.' || c == '-'
 }

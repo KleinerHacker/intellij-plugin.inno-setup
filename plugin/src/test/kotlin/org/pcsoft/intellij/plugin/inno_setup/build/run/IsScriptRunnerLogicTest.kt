@@ -130,6 +130,52 @@ class IsScriptRunnerLogicTest {
         assertNull(IsScriptRunnerLogic.findSetupExe(dir))
     }
 
+    /** Creates the file [name] in [dir] with the modification time [modified] (epoch milliseconds). */
+    private fun exe(dir: File, name: String, modified: Long): File =
+        File(dir, name).apply {
+            createNewFile()
+            assertTrue(setLastModified(modified))
+        }
+
+    /**
+     * The output directory may already hold other programs. The installer that was written last wins, regardless of
+     * the names; a newer uninstaller is still ignored.
+     */
+    @Test
+    fun `findSetupExe prefers the most recently written file`() {
+        val dir = tmp.newFolder("out")
+        val now = System.currentTimeMillis()
+        exe(dir, "a-old.exe", now - 120_000)
+        exe(dir, "setup.exe", now - 60_000)
+        exe(dir, "z-old.exe", now - 180_000)
+        exe(dir, "unins000.exe", now)
+        assertEquals("setup.exe", IsScriptRunnerLogic.findSetupExe(dir)?.name)
+    }
+
+    /**
+     * After a compilation only its own result may be launched. A program that was in the directory before is not a
+     * substitute when the compiler produced no installer.
+     */
+    @Test
+    fun `findSetupExe rejects files older than the compilation`() {
+        val dir = tmp.newFolder("out")
+        val compileStart = System.currentTimeMillis()
+        exe(dir, "foreign.exe", compileStart - 60_000)
+        assertNull(IsScriptRunnerLogic.findSetupExe(dir, notBefore = compileStart))
+
+        exe(dir, "setup.exe", compileStart + 1_000)
+        assertEquals("setup.exe", IsScriptRunnerLogic.findSetupExe(dir, notBefore = compileStart)?.name)
+    }
+
+    /** File systems may round the modification time down, so a file from "just before" the start is accepted. */
+    @Test
+    fun `findSetupExe tolerates coarse file times`() {
+        val dir = tmp.newFolder("out")
+        val compileStart = System.currentTimeMillis()
+        exe(dir, "setup.exe", compileStart - 1_000)
+        assertEquals("setup.exe", IsScriptRunnerLogic.findSetupExe(dir, notBefore = compileStart)?.name)
+    }
+
     // ── outputDirFromArg ──────────────────────────────────────────────────────
 
     @Test

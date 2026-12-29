@@ -12,6 +12,7 @@
 
 {
   parserClass="org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.IsSectionParser"
+  parserUtilClass="org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsParserUtil"
   extends="com.intellij.extapi.psi.ASTWrapperPsiElement"
 
   psiClassPrefix="IsSection"
@@ -150,7 +151,9 @@ paramValue     ::= (constant | quotedString | NUMBER | IDENTIFIER | LPAREN | RPA
 quotedString   ::= QUOTE (STRING_PART | ESCAPED_PERCENT | ESCAPED_LBRACE | ESCAPED_QUOTE | constant)* QUOTE
 
 // {app}, {win}, {reg:HKLM\...}, {#AppVersion}, {%ENV|default}
-constant     ::= LBRACE constantBody RBRACE
+// constantAllowed limits how deep constants may be nested; a brace beyond that is plain text. It follows LBRACE so that
+// the parser still skips this rule right away for every other token.
+constant     ::= LBRACE <<constantAllowed>> constantBody RBRACE
 // A constant argument may itself be a constant ("{cm:UninstallProgram,{cm:MyAppName}}"), and an inline ISPP
 // emission may carry a whole expression with calls and string literals
 // ("{#file AddBackslash(SourcePath) + "License.txt"}") — hence the nested `constant`, the parentheses and

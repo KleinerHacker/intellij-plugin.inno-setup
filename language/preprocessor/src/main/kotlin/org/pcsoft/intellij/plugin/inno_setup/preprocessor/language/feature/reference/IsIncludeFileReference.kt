@@ -45,7 +45,7 @@ class IsIncludeFileReference(
         val injMgr = InjectedLanguageManager.getInstance(element.project)
         val hostFile = injMgr.getTopLevelFile(element.containingFile).takeIf { it is IsPreprocessorHost } ?: return null
         val baseDir = hostFile.virtualFile?.parent ?: return null
-        val target = IsIncludePaths.resolve(baseDir, path) ?: return null
+        val target = IsIncludePaths.resolve(element.project, baseDir, path) ?: return null
         return PsiManager.getInstance(element.project).findFile(target)
     }
 

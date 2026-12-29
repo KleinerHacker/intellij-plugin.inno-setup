@@ -13,12 +13,20 @@
 package org.pcsoft.intellij.plugin.inno_setup.script.build
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Computable
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludePaths
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import java.io.File
 
 /**
@@ -51,14 +59,35 @@ class IsScriptCollector(private val project: Project) {
      */
     fun isIncludedByOther(file: VirtualFile): Boolean = norm(file.path) in includedPaths()
 
-    /** Canonical paths of every `.iss` referenced by a `#include` anywhere in the project. */
+    /**
+     * Canonical paths of every `.iss` referenced by a `#include` anywhere in the project. Network paths the plugin
+     * must not access are left out, because canonicalising them would already contact the server.
+     *
+     * Reads every script, so the result is kept until a file, the content roots or the trust in the project change.
+     */
     private fun includedPaths(): Set<String> {
+        // The provider must not refer to this short-lived object, only to the project.
+        val owner = project
+        return CachedValuesManager.getManager(owner).getCachedValue(owner) {
+            CachedValueProvider.Result.create(
+                IsScriptCollector(owner).collectIncludedPaths(),
+                VirtualFileManager.getInstance(),
+                ProjectRootManager.getInstance(owner),
+                DumbService.getInstance(owner).modificationTracker,
+                IsProjectTrustService.getInstance(owner),
+            )
+        }
+    }
+
+    private fun collectIncludedPaths(): Set<String> {
         val result = HashSet<String>()
         for (script in allScripts()) {
-            val baseDir = script.parent?.path ?: continue
+            ProgressManager.checkCanceled()
+            val baseDir = script.parent ?: continue
             val text = runCatching { VfsUtilCore.loadText(script) }.getOrNull() ?: continue
             for (raw in parseIncludes(text)) {
-                resolveInclude(baseDir, raw).let { result.add(it) }
+                if (IsIncludePaths.isBlocked(project, baseDir, raw)) continue
+                result.add(resolveInclude(baseDir.path, raw))
             }
         }
         return result
@@ -74,18 +103,62 @@ class IsScriptCollector(private val project: Project) {
         runCatching { File(path).canonicalPath }.getOrDefault(File(path).absolutePath)
 
     companion object {
-        // #include "file.iss" | #include <file.iss> | #include file.iss
-        private val INCLUDE = Regex(
-            """#\s*include\s+(?:"([^"]+)"|<([^>]+)>|(\S+))""",
-            RegexOption.IGNORE_CASE
-        )
+        private const val INCLUDE = "include"
 
         /**
-         * Extracts the raw include paths from ISPP `#include` directives in [text].
+         * Extracts the raw include paths from ISPP `#include` directives in [text]: `#include "file.iss"`,
+         * `#include <file.iss>` and `#include file.iss`. Directive and path have to be on the same line.
+         *
+         * Looks at every character a fixed number of times, because the text may consist of incomplete directives only.
          */
-        fun parseIncludes(text: String): List<String> =
-            INCLUDE.findAll(text)
-                .mapNotNull { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
-                .toList()
+        fun parseIncludes(text: String): List<String> = buildList {
+            text.lineSequence().forEach { collectIncludes(it, this) }
+        }
+
+        private fun collectIncludes(line: String, paths: MutableList<String>) {
+            // Once a closing delimiter is missing, it is missing for the rest of the line as well.
+            var quoteMissing = false
+            var bracketMissing = false
+            var hash = line.indexOf('#')
+            while (hash >= 0) {
+                var end = hash + 1
+                val start = pathStart(line, end)
+                if (start != null) {
+                    var close = -1
+                    if (line[start] == '"' && !quoteMissing) {
+                        close = line.indexOf('"', start + 1)
+                        quoteMissing = close < 0
+                    } else if (line[start] == '<' && !bracketMissing) {
+                        close = line.indexOf('>', start + 1)
+                        bracketMissing = close < 0
+                    }
+                    if (close > start + 1) {
+                        paths += line.substring(start + 1, close)
+                        end = close + 1
+                    } else {
+                        end = start
+                        while (end < line.length && !isSpace(line[end])) end++
+                        paths += line.substring(start, end)
+                    }
+                }
+                hash = line.indexOf('#', end)
+            }
+        }
+
+        /** Where the path of the directive begins whose `#` ends at [offset], or `null` when it is no `#include`. */
+        private fun pathStart(line: String, offset: Int): Int? {
+            val keyword = skipSpaces(line, offset)
+            if (!line.startsWith(INCLUDE, keyword, ignoreCase = true)) return null
+            val afterKeyword = keyword + INCLUDE.length
+            return skipSpaces(line, afterKeyword).takeIf { it > afterKeyword && it < line.length }
+        }
+
+        private fun skipSpaces(line: String, offset: Int): Int {
+            var i = offset
+            while (i < line.length && isSpace(line[i])) i++
+            return i
+        }
+
+        private fun isSpace(c: Char): Boolean = c == ' ' || c == '\t' || c == '\u000B' || c == '\u000C'
     }
 }
