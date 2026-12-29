@@ -12,11 +12,11 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.services
 
-import com.intellij.ide.impl.isTrusted
+import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.project.Project
 
 /** [IsProjectTrustService] backed by the trusted-project state of the IDE. */
 class IsProjectTrustServiceImpl(private val project: Project) : IsProjectTrustService {
 
-    override fun isTrusted(): Boolean = project.isTrusted()
+    override fun isTrusted(): Boolean = TrustedProjects.isProjectTrusted(project)
 }

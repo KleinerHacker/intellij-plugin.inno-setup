@@ -51,8 +51,8 @@
     </extensions>
 
     <applicationListeners>
-        <!-- Re-runs the editor analysis once a project opened in Safe Mode becomes trusted -->
+        <!-- Re-runs the editor analysis when the trust state of a project changes -->
         <listener class="org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustListener"
-                  topic="com.intellij.ide.impl.TrustStateListener"/>
+                  topic="com.intellij.ide.trustedProjects.TrustedProjectsListener"/>
     </applicationListeners>
 </idea-plugin>

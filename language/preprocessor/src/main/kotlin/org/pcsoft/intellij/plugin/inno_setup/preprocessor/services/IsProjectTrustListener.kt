@@ -13,18 +13,22 @@
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.services
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
-import com.intellij.ide.impl.TrustStateListener
+import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 
 /**
- * Re-runs the editor analysis once the user trusts a project that was opened in Safe Mode, so paths that were
- * skipped until then are resolved without the file having to be edited. The cached results themselves are
- * invalidated through [IsProjectTrustService], which they list as a dependency.
+ * Re-runs the editor analysis when the trust state of a project changes, so paths that were skipped in Safe Mode are
+ * resolved — or no longer accessed after the trust was withdrawn — without the file having to be edited. The cached
+ * results themselves are invalidated through [IsProjectTrustService], which they list as a dependency.
  */
-class IsProjectTrustListener : TrustStateListener {
+class IsProjectTrustListener : TrustedProjectsListener {
 
-    override fun onProjectTrusted(project: Project) {
+    override fun onProjectTrusted(project: Project) = restartAnalysis(project)
+
+    override fun onProjectUntrusted(project: Project) = restartAnalysis(project)
+
+    private fun restartAnalysis(project: Project) {
         ApplicationManager.getApplication().invokeLater {
             if (project.isDisposed) return@invokeLater
             DaemonCodeAnalyzer.getInstance(project).restart(RESTART_REASON)
@@ -33,6 +37,6 @@ class IsProjectTrustListener : TrustStateListener {
 
     private companion object {
         /** Diagnostic reason shown in the daemon's restart log. */
-        const val RESTART_REASON = "Project became trusted"
+        const val RESTART_REASON = "Project trust state changed"
     }
 }
