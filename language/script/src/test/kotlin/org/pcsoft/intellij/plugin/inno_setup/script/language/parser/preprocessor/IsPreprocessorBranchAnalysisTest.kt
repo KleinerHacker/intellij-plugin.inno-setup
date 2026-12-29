@@ -300,4 +300,27 @@ class IsPreprocessorBranchAnalysisTest : IsTimedBasePlatformTestCase() {
         val nested = "(".repeat(300) + "1" + ")".repeat(300)
         assertStates("#if $nested\n#endif\n#if 1\n#endif\n", IsBranchState.UNKNOWN, IsBranchState.ACTIVE)
     }
+
+    /**
+     * Each value is within the limit of a single string, but hundreds of them together are not. Values that no longer fit
+     * are unknown, so a condition on them stays undecidable; one on an early value is still decided.
+     */
+    fun testConditionOnValueBeyondTheLimitOfTheFileIsUndecidable() {
+        val doubling = (1..16).joinToString("") { "#define A$it A${it - 1} + A${it - 1}\n" }
+        val copies = (1..300).joinToString("") { "#define B$it A16\n" }
+        assertStates(
+            "#define A0 \"x\"\n$doubling$copies#if B1 == \"x\"\n#endif\n#if B300 == \"x\"\n#endif\n",
+            IsBranchState.INACTIVE, IsBranchState.UNKNOWN,
+        )
+    }
+
+    /**
+     * An expression may ask for several names with `defined(…)`, which are all replaced by their truth value before the rest
+     * is computed. Names of different length must not disturb each other.
+     */
+    fun testSeveralDefinedCallsInOneCondition() = assertStates(
+        "#define LongName\n#if defined(LongName) && !defined(X) && defined( LongName )\n#endif\n" +
+                "#if defined(X) || defined(Y)\n#endif\n",
+        IsBranchState.ACTIVE, IsBranchState.INACTIVE,
+    )
 }

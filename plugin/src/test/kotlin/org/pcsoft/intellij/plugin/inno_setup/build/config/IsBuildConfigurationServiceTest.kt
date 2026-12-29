@@ -216,4 +216,19 @@ class IsBuildConfigurationServiceTest : IsTimedBasePlatformTestCase() {
 
         assertTrue("Replacing the configurations must invalidate the analysis", tracker.modificationCount > before)
     }
+
+    /**
+     * The files come with the project and are read when it is opened. One that is far larger than any configuration is
+     * skipped, while the others are still loaded.
+     */
+    fun testTooLargeFileIsSkipped() {
+        service.save(IsBuildConfiguration("Small", "DEBUG"))
+        val large = IsBuildConfigurationXml.toText(IsBuildConfiguration("Large", "DEBUG"))
+        val file = File(directory, IsBuildConfigurationXml.fileNameFor("Large"))
+        file.writeText(large)
+        assertEquals(listOf("Large", "Small"), service.all().map { it.name })
+
+        file.writeText(large + "\n".repeat(IsBuildConfigurationService.MAX_FILE_SIZE.toInt()))
+        assertEquals(listOf("Small"), service.all().map { it.name })
+    }
 }

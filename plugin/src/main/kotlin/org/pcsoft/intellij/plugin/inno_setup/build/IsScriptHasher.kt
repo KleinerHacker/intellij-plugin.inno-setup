@@ -33,11 +33,14 @@ import java.security.MessageDigest
  */
 object IsScriptHasher {
 
-    // MessagesFile: "path" | MessagesFile: path  (within [Languages] entries)
+    // MessagesFile: "path" | MessagesFile: path  (within [Languages] entries), on a single line
     private val MESSAGES_FILE = Regex(
-        """MessagesFile\s*:\s*(?:"([^"]+)"|([^;\r\n]+))""",
+        """MessagesFile[ \t]*:[ \t]*(?:"([^"\r\n]+)"|([^;\r\n]+))""",
         RegexOption.IGNORE_CASE
     )
+
+    /** Number of bytes read at once when hashing a file. */
+    private const val BUFFER_SIZE = 64 * 1024
 
     /**
      * Collects every file participating in the compilation of [topLevelScript]. Returns a distinct,
@@ -91,9 +94,19 @@ object IsScriptHasher {
         for (file in files.sortedBy { canonical(it) }) {
             digest.update(canonical(file).toByteArray(Charsets.UTF_8))
             digest.update(0)
-            runCatching { file.readBytes() }.getOrNull()?.let { digest.update(it) }
+            runCatching { digest.updateWith(file) }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Adds the content of [file] piece by piece, so that even a huge file is never held in memory. */
+    private fun MessageDigest.updateWith(file: File) = file.inputStream().use { input ->
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            update(buffer, 0, count)
+        }
     }
 
     private fun collectLanguageFiles(text: String, scriptDir: File?, installPath: String?): List<File> =

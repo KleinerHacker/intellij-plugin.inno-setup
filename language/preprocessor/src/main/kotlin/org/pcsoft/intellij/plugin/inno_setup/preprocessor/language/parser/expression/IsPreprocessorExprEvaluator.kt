@@ -23,13 +23,15 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expres
  * Literal text is read from [text] because the AST nodes only carry spans. References are resolved through
  * [referenceValue] and function-like macro calls through [callValue] (it receives the evaluated argument
  * values, each `null` when an argument is itself not computable); anything they cannot resolve makes the
- * surrounding expression non-computable.
+ * surrounding expression non-computable. [charge] is told how many characters joining or comparing strings processes and
+ * may refuse.
  */
 class IsPreprocessorExprEvaluator(
     private val text: String,
     private val referenceValue: (String) -> IsPreprocessorExprValue? = { null },
     private val callValue: (String, List<IsPreprocessorExprValue?>) -> IsPreprocessorExprValue? = { _, _ -> null },
     private val arrayElementValue: (String, Long) -> IsPreprocessorExprValue? = { _, _ -> null },
+    private val charge: (Int) -> Boolean = { true },
 ) {
 
     /** Evaluates [node], or returns `null` when it has no statically computable value. */
@@ -98,6 +100,8 @@ class IsPreprocessorExprEvaluator(
         left: IsPreprocessorExprValue,
         right: IsPreprocessorExprValue,
     ): IsPreprocessorExprValue? {
+        if (left is StrValue && right is StrValue && !charge(left.value.length + right.value.length)) return null
+
         // String concatenation: `+` between two strings.
         if (op == IsPreprocessorExprBinaryOperator.PLUS && (left is StrValue || right is StrValue)) {
             if (left !is StrValue || right !is StrValue) return null

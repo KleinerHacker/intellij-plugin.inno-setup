@@ -13,6 +13,7 @@
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser
 
 import com.intellij.openapi.extensions.ExtensionPointName
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 
@@ -55,7 +56,9 @@ interface IsPreprocessorSymbolProvider {
         fun collect(project: Project, script: VirtualFile?): Map<String, String?> {
             val symbols = mutableMapOf<String, String?>()
             EP_NAME.extensionList.forEach { provider ->
-                runCatching { provider.symbols(project, script) }.getOrNull()?.let { symbols.putAll(it) }
+                runCatching { provider.symbols(project, script) }
+                    .onFailure { if (it is ProcessCanceledException) throw it }
+                    .getOrNull()?.let { symbols.putAll(it) }
             }
             return symbols
         }

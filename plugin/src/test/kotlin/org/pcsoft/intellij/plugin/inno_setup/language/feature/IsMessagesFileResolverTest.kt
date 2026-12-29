@@ -342,4 +342,26 @@ class IsMessagesFileResolverTest : IsTimedTestCase() {
             IsMessagesFileResolver.expandPath("{src}\\a.isl", emptyList(), scriptDir)
         )
     }
+
+    // ── limits ────────────────────────────────────────────────────────────────
+
+    /**
+     * A placeholder can stand for a long text and be repeated any number of times. The longest path Windows knows is still
+     * expanded, anything beyond it is no path and must not be built up in memory.
+     */
+    fun testExpandValueGivesUpOnTooLongResult() {
+        val defines = listOf<Pair<String, String?>>("X" to "x".repeat(1_000))
+        val longest = "x".repeat(IsMessagesFileResolver.MAX_LENGTH)
+        assertEquals(longest, IsMessagesFileResolver.expandValue(longest, defines, null))
+        assertNull(IsMessagesFileResolver.expandValue(longest + "x", defines, null))
+        assertEquals(32_000, IsMessagesFileResolver.expandValue("{#X}".repeat(32), defines, null)?.length)
+        assertNull(IsMessagesFileResolver.expandValue("{#X}".repeat(100_000), defines, null))
+    }
+
+    /** Of several `#define`s that differ only in case the first one is used, also when it carries no value. */
+    fun testExpandValueUsesFirstDefineInAnyCase() {
+        val defines = listOf("Dir" to "first", "DIR" to "second", "Flag" to null, "FLAG" to "x")
+        assertEquals("first", IsMessagesFileResolver.expandValue("{#dir}", defines, null))
+        assertNull(IsMessagesFileResolver.expandValue("{#flag}", defines, null))
+    }
 }

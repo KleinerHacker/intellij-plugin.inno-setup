@@ -12,6 +12,8 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression
 
+import java.util.TreeMap
+
 /**
  * A `#define Name Expression` declaration as seen by the resolver, ordered by [order] (declaration order).
  */
@@ -77,34 +79,51 @@ data class IsPreprocessorExprArrayElementInfo(
  * parameters bound to the inferred argument types. So `#define func(x) "abc" + x` called as `func("x")` yields
  * `str`, which lets `#define myVar func("x") + intVar` flag the `str + int` mix.
  *
- * Two independent safeguards prevent infinite recursion:
- *  1. **Declaration order** — a reference only resolves to a `#define`/macro declared *before* the referencing
- *     line ([beforeOrder]). A well-formed script can therefore never form a reference ring, because every
- *     macro must already exist earlier to be referenced.
- *  2. **Cycle guard** — `visiting`/`visitingMacros` sets plus memoization break any residual cycle (e.g. a
- *     self-reference or an out-of-order script) by yielding [IsPreprocessorExprType.ANY].
+ * Two safeguards prevent infinite recursion:
+ *  1. **Declaration order** — a reference only resolves to a `#define`/macro declared *before* the referencing line. A
+ *     well-formed script can therefore never form a reference ring.
+ *  2. **Cycle guard** — determining the parameter types of a macro looks at its body wherever the macro is declared, which
+ *     may lead back to the `#define` being inferred. `visiting` breaks that by yielding [IsPreprocessorExprType.ANY].
  *
  * An expression that exceeds the [IsPreprocessorExprBudget] is of type [IsPreprocessorExprType.ANY] as well.
  *
- * @param defines all simple (non function-like) `#define`s of the file.
- * @param functionMacros all function-like macros of the file.
+ * Every `#define` and macro call is inferred once per [IsPreprocessorExprDeclarations].
+ *
+ * @param declarations the declarations of the file, which also hold the types inferred so far. All resolvers sharing them
+ *   must agree on [variableType], [builtinReturnType] and [builtinSignature].
  * @param variableType resolves a predefined variable name to its type, or `null` if it is not one.
  * @param builtinReturnType resolves a built-in function name to its return type.
  * @param builtinSignature resolves a built-in function name to its structured signature, or `null` when the
  *   name is not a built-in. Enables the argument count / argument type checks on built-in calls.
+ * @param extraVariables names known only to the expression checked with [inferenceAt], such as the variable of a `#for`
+ *   loop or the parameters of a macro. Other `#define`s do not see them.
  */
 class IsPreprocessorExprTypeResolver(
-    defines: List<IsPreprocessorExprDefineInfo>,
-    functionMacros: List<IsPreprocessorExprFunctionMacroInfo> = emptyList(),
+    private val declarations: IsPreprocessorExprDeclarations,
     private val variableType: (String) -> IsPreprocessorExprType? = { null },
     private val builtinReturnType: (String) -> IsPreprocessorExprType = { IsPreprocessorExprType.ANY },
-    arrays: List<IsPreprocessorExprArrayInfo> = emptyList(),
     private val builtinSignature: (String) -> IsPreprocessorBuiltinSignature? = { null },
+    extraVariables: Map<String, IsPreprocessorExprType> = emptyMap(),
 ) {
 
-    private val defines: List<IsPreprocessorExprDefineInfo> = defines.sortedBy { it.order }
-    private val functionMacros: List<IsPreprocessorExprFunctionMacroInfo> = functionMacros.sortedBy { it.order }
-    private val arrays: List<IsPreprocessorExprArrayInfo> = arrays.sortedBy { it.order }
+    /** A resolver over the given declarations that shares its results with no other one. */
+    constructor(
+        defines: List<IsPreprocessorExprDefineInfo>,
+        functionMacros: List<IsPreprocessorExprFunctionMacroInfo> = emptyList(),
+        variableType: (String) -> IsPreprocessorExprType? = { null },
+        builtinReturnType: (String) -> IsPreprocessorExprType = { IsPreprocessorExprType.ANY },
+        arrays: List<IsPreprocessorExprArrayInfo> = emptyList(),
+        builtinSignature: (String) -> IsPreprocessorBuiltinSignature? = { null },
+    ) : this(
+        IsPreprocessorExprDeclarations(defines, functionMacros, arrays),
+        variableType, builtinReturnType, builtinSignature,
+    )
+
+    private val extraVariables = TreeMap<String, IsPreprocessorExprType>(String.CASE_INSENSITIVE_ORDER).apply {
+        extraVariables.forEach { (name, type) -> putIfAbsent(name, type) }
+    }
+    private val visiting = HashSet<IsPreprocessorExprDefineInfo>()
+    private val budget = IsPreprocessorExprBudget(declarations.limit)
 
     /**
      * Whether an array named [name] is declared before [beforeOrder] (declaration-order aware).
@@ -112,13 +131,7 @@ class IsPreprocessorExprTypeResolver(
      * [PREDEFINED_ARRAYS] are always arrays — they need no declaration.
      */
     fun isArray(name: String, beforeOrder: Int): Boolean =
-        PREDEFINED_ARRAYS.any { it.equals(name, ignoreCase = true) } ||
-                arrays.any { it.order < beforeOrder && it.name.equals(name, ignoreCase = true) }
-
-    private val cache = HashMap<String, IsPreprocessorExprType>()
-    private val visiting = HashSet<String>()
-    private val visitingMacros = HashSet<String>()
-    private val budget = IsPreprocessorExprBudget()
+        PREDEFINED_ARRAYS.any { it.equals(name, ignoreCase = true) } || declarations.array(name, beforeOrder) != null
 
     /**
      * Type of the identifier [name] referenced from a line at position [beforeOrder].
@@ -130,32 +143,26 @@ class IsPreprocessorExprTypeResolver(
     fun typeOfReference(name: String, beforeOrder: Int): IsPreprocessorExprType {
         variableType(name)?.let { return it }
 
-        val key = name.lowercase()
-        if (key in visiting) return IsPreprocessorExprType.ANY // residual cycle guard
+        val target = declarations.define(name, beforeOrder) ?: return IsPreprocessorExprType.ANY
+        declarations.defineTypes[target]?.let { return it }
+        if (!visiting.add(target)) return budget.giveUp(IsPreprocessorExprType.ANY)
 
-        val target = defines
-            .filter { it.order < beforeOrder && it.name.equals(name, ignoreCase = true) }
-            .maxByOrNull { it.order }
-            ?: return IsPreprocessorExprType.ANY
-
-        val cacheKey = "$key@${target.order}"
-        cache[cacheKey]?.let { return it }
-
-        visiting += key
-        val type = try {
-            inferDefineType(target)
+        return try {
+            budget.remember({ declarations.defineTypes[target] = it }) {
+                inferWithin(target.expression, inferenceOf(target.order))
+            }
         } finally {
-            visiting -= key
+            visiting -= target
         }
-        cache[cacheKey] = type
-        return type
     }
 
     /** Declared parameter count of the latest function-like macro named [name], or `null` if there is none. */
     fun arityOf(name: String): Int? = latestMacro(name)?.parameters?.size
 
-    private fun latestMacro(name: String): IsPreprocessorExprFunctionMacroInfo? =
-        functionMacros.filter { it.name.equals(name, ignoreCase = true) }.maxByOrNull { it.order }
+    private fun latestMacro(name: String): IsPreprocessorExprFunctionMacroInfo? = declarations.lastMacro(name)
+
+    /** Identifies [macro] within the file; cheaper to compare than the macro with its body and parameters. */
+    private fun keyOf(macro: IsPreprocessorExprFunctionMacroInfo): String = "${macro.name.lowercase()}@${macro.order}"
 
     /** The declared parameters of the latest function-like macro named [name], or an empty list. */
     fun macroParametersOf(name: String): List<IsPreprocessorMacroParameter> =
@@ -189,8 +196,12 @@ class IsPreprocessorExprTypeResolver(
      */
     fun probableMacroParameterTypes(name: String): List<IsPreprocessorExprType> {
         val macro = latestMacro(name) ?: return emptyList()
-        return macro.parameters.mapIndexed { index, parameter ->
-            parameter.declaredType ?: probeParameterType(macro, index)
+        val key = keyOf(macro)
+        declarations.parameterTypes[key]?.let { return it }
+        return budget.remember({ declarations.parameterTypes[key] = it }) {
+            macro.parameters.mapIndexed { index, parameter ->
+                parameter.declaredType ?: probeParameterType(macro, index)
+            }
         }
     }
 
@@ -230,6 +241,8 @@ class IsPreprocessorExprTypeResolver(
         index: Int,
         probe: IsPreprocessorExprType,
     ): Boolean {
+        if (!budget.charge(macro.parameters.size)) return false
+
         val bound = macro.parameters.mapIndexed { i, p ->
             p.name to if (i == index) probe else (p.declaredType ?: IsPreprocessorExprType.ANY)
         }.toMap()
@@ -246,6 +259,16 @@ class IsPreprocessorExprTypeResolver(
 
     /** Builds an inference whose references and calls are resolved against this resolver at [order]. */
     fun inferenceAt(order: Int): IsPreprocessorExprTypeInference =
+        IsPreprocessorExprTypeInference(
+            referenceType = { extraVariables[it] ?: typeOfReference(it, order) },
+            functionCallType = { name, argTypes -> functionCallType(name, argTypes, order) },
+            functionMacroSignature = { macroSignatureOrNull(it) },
+            isArray = { isArray(it, order) },
+            builtinSignature = { builtinSignature(it) },
+        )
+
+    /** Like [inferenceAt] for the expression of another `#define` at [order], which does not see [extraVariables]. */
+    private fun inferenceOf(order: Int): IsPreprocessorExprTypeInference =
         IsPreprocessorExprTypeInference(
             referenceType = { typeOfReference(it, order) },
             functionCallType = { name, argTypes -> functionCallType(name, argTypes, order) },
@@ -264,16 +287,13 @@ class IsPreprocessorExprTypeResolver(
         argTypes: List<IsPreprocessorExprType>,
         beforeOrder: Int,
     ): IsPreprocessorExprType {
-        val macro = functionMacros
-            .filter { it.order < beforeOrder && it.name.equals(name, ignoreCase = true) }
-            .maxByOrNull { it.order }
-            ?: return builtinReturnType(name)
+        val macro = declarations.macro(name, beforeOrder) ?: return builtinReturnType(name)
 
-        val key = name.lowercase()
-        if (key in visitingMacros) return IsPreprocessorExprType.ANY // residual cycle guard
+        val key = keyOf(macro) to argTypes.take(macro.parameters.size)
+        declarations.callTypes[key]?.let { return it }
+        if (!budget.charge(macro.parameters.size)) return IsPreprocessorExprType.ANY
 
-        visitingMacros += key
-        return try {
+        return budget.remember({ declarations.callTypes[key] = it }) {
             // An omitted argument falls back to the parameter's declared type resp. its default expression,
             // so `#define M(A, str B = "") …` called as `M(1)` still infers `B` as a string.
             val bound = macro.parameters.mapIndexedNotNull { i, parameter ->
@@ -283,8 +303,6 @@ class IsPreprocessorExprTypeResolver(
                 type?.let { parameter.name to it }
             }.toMap()
             inferMacroBodyType(macro, bound)
-        } finally {
-            visitingMacros -= key
         }
     }
 
@@ -314,12 +332,9 @@ class IsPreprocessorExprTypeResolver(
         return inferWithin(expression, inference)
     }
 
-    private fun inferDefineType(define: IsPreprocessorExprDefineInfo): IsPreprocessorExprType =
-        inferWithin(define.expression, inferenceAt(define.order))
-
     /** Type of [expression] according to [inference], as one step of the [budget]. */
     private fun inferWithin(expression: String, inference: IsPreprocessorExprTypeInference): IsPreprocessorExprType =
-        budget.step(IsPreprocessorExprType.ANY) {
+        budget.step(expression.length, IsPreprocessorExprType.ANY) {
             val parsed = IsPreprocessorExprParser.parse(expression)
             budget.descend(parsed.depth, IsPreprocessorExprType.ANY) { inference.infer(parsed.ast) }
         }

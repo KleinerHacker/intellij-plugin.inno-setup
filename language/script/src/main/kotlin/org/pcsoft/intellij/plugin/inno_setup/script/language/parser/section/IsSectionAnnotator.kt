@@ -29,7 +29,8 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.inclu
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.PlatformAnnotationSink
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsBranchAnalysis
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorBranchAnalysis
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.definedConstants
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.definedConstantValues
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.isDefinedConstant
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression.IsPreprocessorExprParser
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.isExternalPreprocessorSymbol
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsPreprocessorService
@@ -43,6 +44,7 @@ import org.pcsoft.intellij.plugin.inno_setup.script.language.feature.IsResolveRe
 import org.pcsoft.intellij.plugin.inno_setup.script.language.feature.include.declarationScope
 import org.pcsoft.intellij.plugin.inno_setup.script.language.feature.include.toEffectiveScript
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
+import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.customMessageTexts
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.issFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.lang.specTarget
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.*
@@ -122,7 +124,7 @@ class IsSectionAnnotator : Annotator {
         if (fragmentFile != null && IsScriptCollector(value.project).isIncludedByOther(fragmentFile)) return
 
         val scriptDir = value.containingFile?.virtualFile?.parent?.path?.let { File(it) }
-        val defines = value.issFile?.declarationScope()?.definedConstants ?: emptyList()
+        val defines = value.issFile?.declarationScope()?.definedConstantValues ?: emptyMap()
         val installPath = IsSettingsService.getInstance().state.installationPath
         if (IsMessagesFileResolver.expandValue(raw, defines, scriptDir, emptyMap(), installPath) != null) return
 
@@ -190,11 +192,8 @@ class IsSectionAnnotator : Annotator {
         // Resolve #defines and custom messages over the effective (#include-resolved) script, so values
         // contributed by included files are taken into account.
         val scope = value.issFile?.declarationScope()
-        val defines = scope?.definedConstants ?: emptyList()
-        val customMessages = scope?.findSections("CustomMessages")
-            ?.flatMap { it.directiveEntryList }
-            ?.associate { it.keyText().substringAfterLast('.') to it.valueText }
-            ?: emptyMap()
+        val defines = scope?.definedConstantValues ?: emptyMap()
+        val customMessages = scope?.customMessageTexts ?: emptyMap()
 
         val installPath = IsSettingsService.getInstance().state.installationPath
         val expanded = IsMessagesFileResolver.expandPath(raw, defines, scriptDir, customMessages, installPath)
@@ -815,7 +814,7 @@ class IsSectionAnnotator : Annotator {
         // `compiler:` paths do not depend on scriptDir and are still validated.
         val scriptDir = scriptVf.parent?.path?.let { File(it) }?.takeIf { it.isDirectory }
         val scope = value.issFile?.declarationScope()
-        val defines = scope?.definedConstants ?: emptyList()
+        val defines = scope?.definedConstantValues ?: emptyMap()
         val installPath = IsSettingsService.getInstance().state.installationPath
 
         val expanded = IsMessagesFileResolver.expandPath(raw, defines, scriptDir, emptyMap(), installPath)
@@ -1030,7 +1029,7 @@ class IsSectionAnnotator : Annotator {
 
         val builtins = service<IsConstantService>().spec.constants
         // #defines may live in an included file — resolve over the effective (#include-resolved) script.
-        val isppNames = constant.issFile?.declarationScope()?.definedConstants?.map { it.first } ?: emptyList()
+        val scope = constant.issFile?.declarationScope()
         // Value-bearing ISPP predefined variables ({#__LINE__}, {#SourcePath}, …) are valid inline
         // emissions too; the valueless `void` symbols are not emittable via {#…} and stay unknown here.
         val predefinedNames = service<IsPreprocessorService>().emittableVariables.map { it.name }
@@ -1068,7 +1067,7 @@ class IsSectionAnnotator : Annotator {
         if (isIspp && annotateInlineDirective(constant, body, bodyText, holder)) return
 
         val known = when {
-            isIspp -> name in isppNames || predefinedNames.any { it.equals(name, ignoreCase = true) } ||
+            isIspp -> scope?.isDefinedConstant(name) == true || predefinedNames.any { it.equals(name, ignoreCase = true) } ||
                     isExternal
             else -> builtins.any { it.name.equals(name, ignoreCase = true) }
         }

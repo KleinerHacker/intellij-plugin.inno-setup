@@ -16,6 +16,7 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
+import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -33,7 +34,12 @@ import java.util.concurrent.ConcurrentHashMap
 @Service(Service.Level.PROJECT)
 class IsPreprocessorExternalSymbols(private val project: Project) {
 
-    private data class Entry(val stamp: Long, val symbols: Map<String, String?>)
+    private class Entry(val stamp: Long, val symbols: Map<String, String?>) {
+        /** [symbols] for lookups by name in any case; the first of several spellings wins. */
+        val byName: Map<String, String?> = TreeMap<String, String?>(String.CASE_INSENSITIVE_ORDER).apply {
+            symbols.forEach { (name, value) -> if (name !in this) put(name, value) }
+        }
+    }
 
     // Keyed by the script's URL (null-safe placeholder for an in-memory file without a backing document).
     private val cache = ConcurrentHashMap<String, Entry>()
@@ -42,23 +48,26 @@ class IsPreprocessorExternalSymbols(private val project: Project) {
      * The symbols in effect for [script], mapped name → value. A `null` value means the symbol is defined but
      * carries no usable value (`/DDEBUG`).
      */
-    fun symbolsOf(script: VirtualFile?): Map<String, String?> {
+    fun symbolsOf(script: VirtualFile?): Map<String, String?> = entryOf(script).symbols
+
+    /** Like [symbolsOf], but the names are found in any case. */
+    fun symbolsByName(script: VirtualFile?): Map<String, String?> = entryOf(script).byName
+
+    private fun entryOf(script: VirtualFile?): Entry {
         val stamp = IsPreprocessorSymbolTracker.getInstance(project).modificationCount
         val key = script?.url ?: NO_FILE_KEY
-        cache[key]?.takeIf { it.stamp == stamp }?.let { return it.symbols }
+        cache[key]?.takeIf { it.stamp == stamp }?.let { return it }
 
-        val symbols = IsPreprocessorSymbolProvider.collect(project, script)
-        cache[key] = Entry(stamp, symbols)
-        return symbols
+        return Entry(stamp, IsPreprocessorSymbolProvider.collect(project, script)).also { cache[key] = it }
     }
 
     /** Whether [name] is contributed from outside for [script] (case-insensitive). */
     fun isDefined(script: VirtualFile?, name: String): Boolean =
-        symbolsOf(script).keys.any { it.equals(name, ignoreCase = true) }
+        name in symbolsByName(script)
 
     /** The value contributed for [name], or `null` when it is undefined or carries no value. */
     fun valueOf(script: VirtualFile?, name: String): String? =
-        symbolsOf(script).entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        symbolsByName(script)[name]
 
     companion object {
 

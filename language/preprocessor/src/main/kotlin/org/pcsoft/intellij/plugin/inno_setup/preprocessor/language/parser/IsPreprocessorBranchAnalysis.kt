@@ -14,6 +14,7 @@ package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.components.service
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.CachedValueProvider
@@ -184,6 +185,9 @@ object IsPreprocessorBranchAnalysis {
         val symbols = HashMap<String, Sym>()
         var poisoned: Boolean = false
 
+        /** The effort this analysis may cost and the computed strings it may keep. */
+        val limit = IsPreprocessorExprFileLimit()
+
         fun key(name: String) = name.lowercase()
         fun get(name: String): Sym? = symbols[key(name)]
         fun define(name: String, sym: Sym) = symbols.put(key(name), sym)
@@ -230,6 +234,7 @@ object IsPreprocessorBranchAnalysis {
         val subNames = mutableSetOf<String>()
 
         for ((directive, offset) in directives) {
+            ProgressManager.checkCanceled()
             val ex = directive as? IsPreprocessorDirectiveEx ?: continue
             val enclosing = stack.lastOrNull()?.current ?: IsBranchState.ACTIVE
 
@@ -381,7 +386,9 @@ object IsPreprocessorBranchAnalysis {
                 }
                 val expr = ex.getDefineExpressionText()
                 val value = if (expr.isNullOrBlank()) null else evaluateExpression(expr, env, subNames)
-                env.define(name, if (value == null) Sym.DefinedUnknownValue else Sym.Known(value))
+                val keep = value != null &&
+                        (value !is IsPreprocessorExprValue.StrValue || env.limit.store(value.value.length))
+                env.define(name, if (value != null && keep) Sym.Known(value) else Sym.DefinedUnknownValue)
             }
         }
     }
@@ -453,10 +460,15 @@ object IsPreprocessorBranchAnalysis {
     /**
      * Statically evaluates [text] against [env], or returns `null` when it is not computable. Handles
      * `defined(X)` itself — the generic evaluator only ever sees argument *values*, so it could not answer a
-     * question about definedness — and poisons [env] on a call that has side effects.
+     * question about definedness — and poisons [env] on a call that has side effects or when the limit of the file is
+     * reached, because the calls in the remaining expressions are no longer looked at then.
      */
     private fun evaluateExpression(text: String, env: Env, subNames: Set<String>): IsPreprocessorExprValue? {
         if (env.poisoned) return null
+        if (!env.limit.charge(text.length)) {
+            env.poisoned = true
+            return null
+        }
 
         val parsed = IsPreprocessorExprParser.parse(text)
         if (parsed.errors.isNotEmpty()) return null
@@ -471,14 +483,17 @@ object IsPreprocessorBranchAnalysis {
             return null
         }
 
-        // Substitute every defined(X) with its truth value, right to left so earlier spans stay valid.
-        var effective = text
-        val definedCalls = calls.filter { it.name.equals("defined", ignoreCase = true) }
-        for (call in definedCalls.sortedByDescending { it.span.start }) {
+        // Substitute every defined(X) with its truth value. The calls cannot be nested, as X is a plain name.
+        val definedCalls = calls.filter { it.name.equals("defined", ignoreCase = true) }.sortedBy { it.span.start }
+        val substituted = StringBuilder()
+        var copied = 0
+        for (call in definedCalls) {
             val argument = call.arguments.singleOrNull() as? IsPreprocessorExprReference ?: return null
             val defined = definedness(argument.name, env) ?: return null
-            effective = effective.replaceRange(call.span.start, call.span.end, if (defined) "1" else "0")
+            substituted.append(text, copied, call.span.start).append(if (defined) '1' else '0')
+            copied = call.span.end
         }
+        val effective = substituted.append(text, copied, text.length).toString()
 
         val ast = if (definedCalls.isEmpty()) parsed.ast else {
             val reparsed = IsPreprocessorExprParser.parse(effective)
@@ -489,6 +504,7 @@ object IsPreprocessorBranchAnalysis {
         return IsPreprocessorExprEvaluator(
             text = effective,
             referenceValue = { name -> referenceValue(name, env) },
+            charge = env.limit::charge,
         ).evaluate(ast)
     }
 

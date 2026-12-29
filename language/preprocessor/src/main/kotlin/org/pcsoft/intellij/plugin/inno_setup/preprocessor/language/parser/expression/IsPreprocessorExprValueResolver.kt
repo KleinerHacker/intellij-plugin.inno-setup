@@ -18,26 +18,23 @@ package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expre
  * and `#define f(x) "a" + x` / `#define C f("b")` lets `C` evaluate to `"ab"`.
  *
  * Mirrors [IsPreprocessorExprTypeResolver]: a reference/call only resolves to a `#define`/macro declared
- * *before* the referencing line (declaration order), and the `visiting`/`visitingMacros` guards break
- * residual cycles by yielding `null` (value not computable). An expression that exceeds the
- * [IsPreprocessorExprBudget] has no computable value either.
+ * *before* the referencing line (declaration order), so following references always ends. An expression that
+ * exceeds the [IsPreprocessorExprBudget] has no computable value.
  *
- * @param defines all simple (non function-like) `#define`s of the file.
- * @param functionMacros all function-like macros of the file.
+ * Every `#define` and array element is computed once per [IsPreprocessorExprDeclarations].
+ *
+ * @param declarations the declarations of the file, which also hold the results computed so far.
  */
-class IsPreprocessorExprValueResolver(
-    defines: List<IsPreprocessorExprDefineInfo>,
-    functionMacros: List<IsPreprocessorExprFunctionMacroInfo> = emptyList(),
-    arrayElements: List<IsPreprocessorExprArrayElementInfo> = emptyList(),
-) {
+class IsPreprocessorExprValueResolver(private val declarations: IsPreprocessorExprDeclarations) {
 
-    private val defines: List<IsPreprocessorExprDefineInfo> = defines.sortedBy { it.order }
-    private val functionMacros: List<IsPreprocessorExprFunctionMacroInfo> = functionMacros.sortedBy { it.order }
-    private val arrayElements: List<IsPreprocessorExprArrayElementInfo> = arrayElements.sortedBy { it.order }
-    private val visiting = HashSet<String>()
-    private val visitingMacros = HashSet<String>()
-    private val visitingElements = HashSet<String>()
-    private val budget = IsPreprocessorExprBudget()
+    /** A resolver over [defines], [functionMacros] and [arrayElements] that shares its results with no other one. */
+    constructor(
+        defines: List<IsPreprocessorExprDefineInfo>,
+        functionMacros: List<IsPreprocessorExprFunctionMacroInfo> = emptyList(),
+        arrayElements: List<IsPreprocessorExprArrayElementInfo> = emptyList(),
+    ) : this(IsPreprocessorExprDeclarations(defines, functionMacros, arrayElements = arrayElements))
+
+    private val budget = IsPreprocessorExprBudget(declarations.limit)
 
     /** Value of [expression] evaluated as if it appeared on a line at position [order]. */
     fun evaluate(expression: String, order: Int): IsPreprocessorExprValue? =
@@ -45,65 +42,51 @@ class IsPreprocessorExprValueResolver(
 
     /** Evaluates [expression] with [evaluator] as one step of the [budget]. */
     private fun evaluateWithin(expression: String, evaluator: IsPreprocessorExprEvaluator): IsPreprocessorExprValue? =
-        budget.step(null) {
+        budget.step(expression.length, null) {
             val parsed = IsPreprocessorExprParser.parse(expression)
             budget.descend(parsed.depth, null) { evaluator.evaluate(parsed.ast) }
         }
 
     /** Value of the identifier [name] referenced from a line at [beforeOrder], or `null` when not computable. */
     fun valueOfReference(name: String, beforeOrder: Int): IsPreprocessorExprValue? {
-        val key = name.lowercase()
-        if (key in visiting) return null // residual cycle guard
-
-        val target = defines
-            .filter { it.order < beforeOrder && it.name.equals(name, ignoreCase = true) }
-            .maxByOrNull { it.order }
-            ?: return null
-
-        visiting += key
-        return try {
-            evaluate(target.expression, target.order)
-        } finally {
-            visiting -= key
-        }
+        val target = declarations.define(name, beforeOrder) ?: return null
+        return valueOf(target, target.expression, target.order)
     }
 
     /**
      * Value of the array element `name[index]` read from a line at [beforeOrder]: the nearest preceding
      * `#define name[index]` (or inline-initialiser element) of that exact index is evaluated. `null` when there
-     * is no such assignment, the value is not computable, or a cycle is detected.
+     * is no such assignment or the value is not computable.
      */
     fun arrayElementValue(name: String, index: Long, beforeOrder: Int): IsPreprocessorExprValue? {
-        val target = arrayElements
-            .filter { it.order < beforeOrder && it.name.equals(name, ignoreCase = true) && it.index == index }
-            .maxByOrNull { it.order }
-            ?: return null
+        val target = declarations.arrayElement(name, index, beforeOrder) ?: return null
+        return valueOf(target, target.expression, target.order)
+    }
 
-        val key = "${name.lowercase()}[$index]"
-        if (key in visitingElements) return null // residual cycle guard
-
-        visitingElements += key
-        return try {
-            evaluate(target.expression, target.order)
-        } finally {
-            visitingElements -= key
+    /**
+     * The value of [declaration], which assigns [expression] at [order], computed at most once. A string for which the
+     * file has no memory left counts as not computable.
+     */
+    private fun valueOf(declaration: Any, expression: String, order: Int): IsPreprocessorExprValue? {
+        declarations.values[declaration]?.let { return it.value }
+        return budget.remember({ declarations.values[declaration] = IsPreprocessorExprDeclarations.Value(it) }) {
+            val value = evaluate(expression, order)
+            value.takeUnless { it is IsPreprocessorExprValue.StrValue && !declarations.limit.store(it.value.length) }
         }
     }
 
     /**
      * Value of calling the function-like macro [name] with the evaluated [argValues], from a line at
      * [beforeOrder]. The macro body is evaluated with its parameters bound to the argument values; `null`
-     * when the macro is unknown, an argument is not computable, or a cycle is detected.
+     * when the macro is unknown or an argument is not computable.
      */
     private fun callValue(
         name: String,
         argValues: List<IsPreprocessorExprValue?>,
         beforeOrder: Int,
     ): IsPreprocessorExprValue? {
-        val macro = functionMacros
-            .filter { it.order < beforeOrder && it.name.equals(name, ignoreCase = true) }
-            .maxByOrNull { it.order }
-            ?: return null
+        val macro = declarations.macro(name, beforeOrder) ?: return null
+        if (!budget.charge(macro.parameters.size)) return null
 
         // An omitted argument falls back to the parameter's default expression, evaluated where the macro was
         // declared — exactly what ISPP does for `#define M(A, B = 10) …` called as `M(1)`.
@@ -114,15 +97,7 @@ class IsPreprocessorExprValueResolver(
         }.toMap()
         if (bound.size != macro.parameters.size) return null // an argument was not computable / wrong arity
 
-        val key = name.lowercase()
-        if (key in visitingMacros) return null // residual cycle guard
-
-        visitingMacros += key
-        return try {
-            evaluateWithin(macro.body, evaluatorFor(macro.body, macro.order, boundParams = bound))
-        } finally {
-            visitingMacros -= key
-        }
+        return evaluateWithin(macro.body, evaluatorFor(macro.body, macro.order, boundParams = bound))
     }
 
     /**
@@ -139,5 +114,6 @@ class IsPreprocessorExprValueResolver(
             referenceValue = { name -> boundParams[name] ?: valueOfReference(name, order) },
             callValue = { name, args -> callValue(name, args, order) },
             arrayElementValue = { name, index -> arrayElementValue(name, index, order) },
+            charge = budget::charge,
         )
 }

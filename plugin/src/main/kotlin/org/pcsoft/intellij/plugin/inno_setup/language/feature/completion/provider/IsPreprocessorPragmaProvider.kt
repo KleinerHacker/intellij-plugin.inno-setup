@@ -43,10 +43,6 @@ object IsPreprocessorPragmaProvider : CompletionProvider<CompletionParameters>()
     // In the flag area of an option / parseroption pragma.
     private val FLAG_PREFIX = Regex("^#\\s*pragma\\s+(option|parseroption)\\s+.*$", RegexOption.IGNORE_CASE)
 
-    // The flag token currently being typed (e.g. `-v`).
-    private val FLAG_TAIL = Regex("[-A-Za-z+]*$")
-    private val WORD_TAIL = Regex("[A-Za-z]*$")
-
     /**
      * Adds lookup elements for the current completion request.
      */
@@ -67,7 +63,7 @@ object IsPreprocessorPragmaProvider : CompletionProvider<CompletionParameters>()
         val spec = service<IsPreprocessorService>().spec.pragmaSubCommands
 
         SUB_COMMAND_PREFIX.find(linePrefix)?.let {
-            val typed = WORD_TAIL.find(linePrefix)?.value ?: ""
+            val typed = linePrefix.takeLastWhile { isLetter(it) }
             val adjusted = result.withPrefixMatcher(typed)
             spec.forEach { sub ->
                 adjusted.addElement(
@@ -89,7 +85,8 @@ object IsPreprocessorPragmaProvider : CompletionProvider<CompletionParameters>()
         FLAG_PREFIX.find(linePrefix)?.let { match ->
             val subName = match.groupValues[1]
             val sub = spec.firstOrNull { it.name.equals(subName, ignoreCase = true) } ?: return
-            val typed = FLAG_TAIL.find(linePrefix)?.value ?: ""
+            // The flag token currently being typed (e.g. `-v`).
+            val typed = linePrefix.takeLastWhile { isLetter(it) || it == '-' || it == '+' }
             val adjusted = result.withPrefixMatcher(typed)
             sub.flagLetters.forEach { flag ->
                 listOf("+", "-").forEach { sign ->
@@ -103,4 +100,6 @@ object IsPreprocessorPragmaProvider : CompletionProvider<CompletionParameters>()
             }
         }
     }
+
+    private fun isLetter(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z'
 }

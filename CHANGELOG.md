@@ -24,6 +24,12 @@
 - **Unusual script lines no longer block or crash the analysis.** Paths with very many `{`, very long preprocessor lines and
   extremely nested expressions could take minutes or fail. An expression that is nested too deeply or has more than 1,000
   operators is now marked in the editor and not analyzed. Building is not affected.
+- **Large files made of many small definitions no longer exhaust the IDE.** The effort for one script is now limited as a
+  whole: once its `#define`s need too much memory or time, the remaining values count as not computable. Values shown at the
+  end of a line are cut after 200 characters. Building is not affected.
+- **Opening a project with unusually large or malformed files stays fast.** Language files above 5 MB and build
+  configurations above 1 MB are not read, `compiler:` paths of language files are only looked up inside the Inno Setup
+  directory, and long lines of incomplete `#include`s or `{` no longer slow the editor down.
 - **A run launches the installer that was just built.** If the output directory held several programs, any of them could be
   started. Now the most recent one is used and, after a compilation, only a file written by it. The memory of what is
   already built moved to the workspace file, so every script is compiled once more after the update.

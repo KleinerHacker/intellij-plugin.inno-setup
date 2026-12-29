@@ -19,9 +19,10 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.PsiReferenceBase
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.asIsppHostFile
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.isppDirectivesWithHostOffset
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.directiveAt
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.precedingSub
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.preprocessorFileData
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
-import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirectiveEx
 
 /**
  * A free-text identifier inside a `#define` expression that refers to another `#define`.
@@ -54,34 +55,19 @@ class IsPreprocessorExpressionReference(
         // An array name resolves to its **canonical** declaration: the earliest preceding `#dim` of that name.
         // (`#redim`s only modify the array; treating the `#dim` as the single target keeps every usage —
         // reads, element assignments, `#redim`, `DimOf` — pointing at the same symbol for navigation/rename.)
-        val canonicalDim = hostFile.isppDirectivesWithHostOffset
-            .filter { (d, offset) ->
-                val ex = d as? IsPreprocessorDirectiveEx ?: return@filter false
-                offset < currentOffset && ex.isDim() && ex.getArrayName() == name
-            }
-            .minByOrNull { it.second }
-            ?.first
-        if (canonicalDim != null) return canonicalDim
+        val declared = hostFile.preprocessorFileData
+        declared.dims.first(name)?.takeIf { it.offset < currentOffset }
+            ?.let { hostFile.directiveAt(it.offset) }
+            ?.let { return it }
 
         // A scalar `#define Name` (an array element `#define Name[i]` is a usage, not a declaration);
         // the nearest preceding declaration wins (a later #define shadows an earlier one).
-        hostFile.isppDirectivesWithHostOffset
-            .filter { (d, offset) ->
-                val ex = d as? IsPreprocessorDirectiveEx ?: return@filter false
-                offset < currentOffset && ex.isDefine() && !ex.isArrayElementDefine() && ex.getDefineName() == name
-            }
-            .maxByOrNull { it.second }   // nearest preceding declaration
-            ?.first
+        declared.scalarDefines.lastBefore(name, currentOffset)
+            ?.let { hostFile.directiveAt(it.offset) }
             ?.let { return it }
 
         // Otherwise a `#sub Name` subroutine (e.g. referenced as a `#for` body); nearest preceding wins.
-        return hostFile.isppDirectivesWithHostOffset
-            .filter { (d, offset) ->
-                val ex = d as? IsPreprocessorDirectiveEx ?: return@filter false
-                offset < currentOffset && ex.isSub() && ex.getSubroutineName().equals(name, ignoreCase = true)
-            }
-            .maxByOrNull { it.second }
-            ?.first
+        return hostFile.precedingSub(name, currentOffset)
     }
 
     /**

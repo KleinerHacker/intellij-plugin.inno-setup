@@ -249,4 +249,17 @@ class IsPreprocessorDefineExpressionCompletionTest : IsTimedBasePlatformTestCase
         assertTrue("Preceding define must be offered in #ifexist, was: $variants", "First" in variants)
         assertTrue("Built-in function must be offered in #ifexist, was: $variants", "FileExists" in variants)
     }
+
+    /**
+     * Only the word directly before the caret is what the user is typing. A long word further to the left in the same line
+     * must neither become part of it nor slow the completion down.
+     */
+    fun testWordBeforeCaretIsUsedInLongLine() {
+        val variants = expressionLookup(
+            "#define FirstOne 1\n#define FirstTwo 2\n#define Second ${"a".repeat(20_000)} + First<caret>\n" +
+                    "[Setup]\nAppName=Test\nAppVersion=1.0\n"
+        )
+        assertTrue("Preceding defines must be offered, was: $variants", "FirstOne" in variants && "FirstTwo" in variants)
+        assertFalse("Other names must be filtered out, was: $variants", "__LINE__" in variants)
+    }
 }

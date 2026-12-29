@@ -84,17 +84,37 @@ val PsiFile.isppDirectivesWithHostOffset: List<Pair<IsPreprocessorDirective, Int
     }
 
 /**
- * Returns or performs the public behavior represented by this member.
+ * The ISPP directive on the preprocessor line starting at the host offset [lineOffset], or `null` when there is none.
  */
-val PsiFile.definedConstants: List<Pair<String, String?>>
-    get() = isppDirectives
-        .filter { (it as? IsPreprocessorDirectiveEx)?.isDefine() == true }
-        .filter { (it as? IsPreprocessorDirectiveEx)?.isArrayElementDefine() != true }
-        .mapNotNull { directive ->
-            val ex = directive as? IsPreprocessorDirectiveEx ?: return@mapNotNull null
-            val name = ex.getDefineName()?.ifEmpty { null } ?: return@mapNotNull null
-            name to ex.getDefineValue()
+internal fun PsiFile.directiveAt(lineOffset: Int): IsPreprocessorDirectiveEx? {
+    val line = generateSequence(findElementAt(lineOffset)) { if (it is PsiFile) null else it.parent }
+        .firstOrNull { it is IsPreprocessorHostLine } ?: return null
+    var directive: IsPreprocessorDirectiveEx? = null
+    InjectedLanguageManager.getInstance(project).enumerate(line) { injectedPsi, _ ->
+        if (directive == null && injectedPsi is IsPreprocessorFile) {
+            directive = PsiTreeUtil.getChildOfType(injectedPsi, IsPreprocessorDirective::class.java)
+                    as? IsPreprocessorDirectiveEx
         }
+    }
+    return directive
+}
+
+/**
+ * The declaration order of this directive: the host offset of its line, or `null` when it is not part of a host file.
+ */
+internal val IsPreprocessorDirective.hostLineOffset: Int?
+    get() = InjectedLanguageManager.getInstance(project).getInjectionHost(this)?.textRange?.startOffset
+
+/** Name and simple value of every `#define` of this file in document order, apart from array elements. */
+val PsiFile.definedConstants: List<Pair<String, String?>>
+    get() = preprocessorFileData.definedConstants
+
+/** The [definedConstants] for lookups by name in any case; the first of several `#define`s wins. */
+val PsiFile.definedConstantValues: Map<String, String?>
+    get() = preprocessorFileData.definedConstantValues
+
+/** Whether [name], in exactly this spelling, is one of the [definedConstants]. */
+fun PsiFile.isDefinedConstant(name: String): Boolean = name in preprocessorFileData.scalarDefines
 
 // ── ISPP type / value analysis ──────────────────────────────────────────────
 
@@ -102,108 +122,6 @@ private fun IsPreprocessorVariableType.toExprType(): IsPreprocessorExprType = wh
     IsPreprocessorVariableType.INT -> IsPreprocessorExprType.INT
     IsPreprocessorVariableType.STR -> IsPreprocessorExprType.STR
     IsPreprocessorVariableType.VOID -> IsPreprocessorExprType.VOID
-}
-
-private fun PsiFile.simpleDefineInfos(): List<IsPreprocessorExprDefineInfo> =
-    isppDirectivesWithHostOffset.mapNotNull { (dir, offset) ->
-        val dex = dir as? IsPreprocessorDirectiveEx ?: return@mapNotNull null
-        if (!dex.isDefine() || dex.isFunctionMacro() || dex.isArrayElementDefine()) return@mapNotNull null
-        val name = dex.getDefineName() ?: return@mapNotNull null
-        val text = dex.getDefineExpressionText() ?: return@mapNotNull null
-        IsPreprocessorExprDefineInfo(name, text, offset)
-    }
-
-private fun PsiFile.functionMacroInfos(): List<IsPreprocessorExprFunctionMacroInfo> =
-    isppDirectivesWithHostOffset.mapNotNull { (dir, offset) ->
-        val dex = dir as? IsPreprocessorDirectiveEx ?: return@mapNotNull null
-        if (!dex.isDefine() || !dex.isFunctionMacro()) return@mapNotNull null
-        val name = dex.getDefineName() ?: return@mapNotNull null
-        val body = dex.getMacroBody() ?: return@mapNotNull null
-        IsPreprocessorExprFunctionMacroInfo(name, dex.getMacroParameterDeclarations(), body, offset)
-    }
-
-/** Evaluates [expr] (as seen at host offset [order]) to a constant integer over this file's scalar #defines. */
-private fun PsiFile.staticInt(expr: String, order: Int): Long? {
-    if (expr.isBlank()) return null
-    expr.trim().toLongOrNull()?.let { return it }
-    val value = IsPreprocessorExprValueResolver(simpleDefineInfos(), functionMacroInfos()).evaluate(expr, order)
-    return (value as? IsPreprocessorExprValue.IntValue)?.value
-}
-
-/** All `#dim`/`#redim` array declarations of this file (size resolved to a constant where possible). */
-private fun PsiFile.arrayInfos(): List<IsPreprocessorExprArrayInfo> =
-    isppDirectivesWithHostOffset.mapNotNull { (dir, offset) ->
-        val ex = dir as? IsPreprocessorDirectiveEx ?: return@mapNotNull null
-        if (!ex.isArrayDeclaration()) return@mapNotNull null
-        val name = ex.getArrayName() ?: return@mapNotNull null
-        IsPreprocessorExprArrayInfo(name, ex.getArraySizeText()?.let { staticInt(it, offset) }, offset)
-    }
-
-/**
- * All array element assignments of this file: explicit `#define Name\[Index] Value` plus the positional elements
- * of a `#dim Name[..] {v0, v1, …}` inline initialiser (index = position). Only assignments with a statically
- * resolvable integer index are kept.
- */
-private fun PsiFile.arrayElementInfos(): List<IsPreprocessorExprArrayElementInfo> {
-    val result = mutableListOf<IsPreprocessorExprArrayElementInfo>()
-    isppDirectivesWithHostOffset.forEach { (dir, offset) ->
-        val ex = dir as? IsPreprocessorDirectiveEx ?: return@forEach
-        if (ex.isArrayElementDefine()) {
-            val name = ex.getDefineArrayName()
-            val index = ex.getDefineArrayIndexText()?.let { staticInt(it, offset) }
-            val expr = ex.getDefineExpressionText()
-            if (name != null && index != null && expr != null) {
-                result += IsPreprocessorExprArrayElementInfo(name, index, expr, offset)
-            }
-        }
-        if (ex.isDim()) {
-            val name = ex.getArrayName()
-            val init = ex.getArrayInitializerText()
-            if (name != null && init != null) {
-                splitTopLevelCommas(init).forEachIndexed { i, element ->
-                    if (element.isNotBlank()) {
-                        result += IsPreprocessorExprArrayElementInfo(name, i.toLong(), element.trim(), offset)
-                    }
-                }
-            }
-        }
-    }
-    return result
-}
-
-/** Splits [text] on top-level commas, ignoring commas nested in `()`/`[]`/`{}` or inside `"…"` strings. */
-private fun splitTopLevelCommas(text: String): List<String> {
-    val parts = mutableListOf<String>()
-    val sb = StringBuilder()
-    var depth = 0
-    var inString = false
-    for (c in text) {
-        when {
-            inString -> {
-                sb.append(c); if (c == '"') inString = false
-            }
-
-            c == '"' -> {
-                sb.append(c); inString = true
-            }
-
-            c == '(' || c == '[' || c == '{' -> {
-                depth++; sb.append(c)
-            }
-
-            c == ')' || c == ']' || c == '}' -> {
-                depth--; sb.append(c)
-            }
-
-            c == ',' && depth == 0 -> {
-                parts += sb.toString(); sb.clear()
-            }
-
-            else -> sb.append(c)
-        }
-    }
-    parts += sb.toString()
-    return parts
 }
 
 /**
@@ -225,25 +143,21 @@ fun PsiFile.preprocessorTypeResolver(
     // Symbols handed to ISCC from outside (`/D<name>[=<value>]`) are in scope like a #define. A numeric value
     // makes the symbol an int; anything else (including a valueless /DDEBUG) stays `any`, so it never causes
     // a type error the build would not have.
-    val externalSymbols = externalPreprocessorSymbols()
+    val externalSymbols = IsPreprocessorExternalSymbols.getInstance(project).symbolsByName(externalSymbolScript())
     val variableType: (String) -> IsPreprocessorExprType? = { name ->
-        extraVariables.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
-            ?: spec.predefinedVariables.firstOrNull { it.name.equals(name, ignoreCase = true) }?.type?.toExprType()
-            ?: externalSymbols.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }
-                ?.let { entry ->
-                    if (entry.value?.trim()?.toLongOrNull() != null) IsPreprocessorExprType.INT
-                    else IsPreprocessorExprType.ANY
-                }
+        spec.predefinedVariables.firstOrNull { it.name.equals(name, ignoreCase = true) }?.type?.toExprType()
+            ?: if (name !in externalSymbols) null
+            else if (externalSymbols[name]?.trim()?.toLongOrNull() != null) IsPreprocessorExprType.INT
+            else IsPreprocessorExprType.ANY
     }
     return IsPreprocessorExprTypeResolver(
-        simpleDefineInfos(), functionMacroInfos(), variableType, builtinReturnType, arrayInfos(),
-        builtinSignature = builtinSignature,
+        preprocessorFileData.declarations, variableType, builtinReturnType, builtinSignature, extraVariables,
     )
 }
 
 /** A value resolver over all simple `#define`s, function-like macros and array elements of this file. */
 fun PsiFile.preprocessorValueResolver(): IsPreprocessorExprValueResolver =
-    IsPreprocessorExprValueResolver(simpleDefineInfos(), functionMacroInfos(), arrayElementInfos())
+    IsPreprocessorExprValueResolver(preprocessorFileData.declarations)
 
 /** The statically computed value of the array element `name[index]` as visible before host offset [beforeOffset]. */
 fun PsiFile.computeArrayElementValue(
@@ -255,46 +169,25 @@ fun PsiFile.computeArrayElementValue(
 
 /** The statically known element count of the array [name] as visible before host offset [beforeOffset], or `null`. */
 fun PsiFile.arraySize(name: String, beforeOffset: Int = Int.MAX_VALUE): Long? =
-    arrayInfos()
-        .filter { it.order < beforeOffset && it.name.equals(name, ignoreCase = true) }
-        .maxByOrNull { it.order }
-        ?.size
+    preprocessorFileData.declarations.array(name, beforeOffset)?.size
 
 /** The nearest `#dim`/`#redim` array named [name] declared before host offset [beforeOffset], or `null`. */
 fun PsiFile.precedingArray(name: String, beforeOffset: Int): IsPreprocessorDirectiveEx? =
-    isppDirectivesWithHostOffset
-        .filter { (d, off) ->
-            val ex = d as? IsPreprocessorDirectiveEx
-            off < beforeOffset && ex?.isArrayDeclaration() == true && ex.getArrayName().equals(name, ignoreCase = true)
-        }
-        .maxByOrNull { it.second }
-        ?.first as? IsPreprocessorDirectiveEx
+    preprocessorFileData.arrays.lastBefore(name, beforeOffset)?.let { directiveAt(it.offset) }
 
 /** The nearest `#define` named [name] declared before host offset [beforeOffset], or `null`. */
 fun PsiFile.precedingDefine(name: String, beforeOffset: Int): IsPreprocessorDirectiveEx? =
-    isppDirectivesWithHostOffset
-        .filter { (d, off) ->
-            off < beforeOffset && (d as? IsPreprocessorDirectiveEx)?.isDefine() == true &&
-                    d.getDefineName().equals(name, ignoreCase = true)
-        }
-        .maxByOrNull { it.second }
-        ?.first as? IsPreprocessorDirectiveEx
+    preprocessorFileData.defines.lastBefore(name, beforeOffset)?.let { directiveAt(it.offset) }
 
 /** The nearest `#sub` named [name] declared before host offset [beforeOffset], or `null`. */
 fun PsiFile.precedingSub(name: String, beforeOffset: Int): IsPreprocessorDirectiveEx? =
-    isppDirectivesWithHostOffset
-        .filter { (d, off) ->
-            off < beforeOffset && (d as? IsPreprocessorDirectiveEx)?.isSub() == true &&
-                    d.getSubroutineName().equals(name, ignoreCase = true)
-        }
-        .maxByOrNull { it.second }
-        ?.first as? IsPreprocessorDirectiveEx
+    preprocessorFileData.subroutines.lastBefore(name, beforeOffset)?.let { directiveAt(it.offset) }
 
 /** This directive's host file (script or template) together with its declaration order (host offset), or `null`. */
 private fun IsPreprocessorDirectiveEx.hostContext(): Pair<PsiFile, Int>? {
     val host = InjectedLanguageManager.getInstance(project).getTopLevelFile(containingFile).asIsppHostFile()
         ?: return null
-    val order = host.isppDirectivesWithHostOffset.firstOrNull { it.first === this }?.second ?: return null
+    val order = (this as? IsPreprocessorDirective)?.hostLineOffset ?: return null
     return host to order
 }
 

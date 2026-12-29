@@ -14,6 +14,7 @@ package org.pcsoft.intellij.plugin.inno_setup.script.language.feature.include
 
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
@@ -124,11 +125,13 @@ object IsEffectiveScriptProblems {
     /**
      * Runs a single [annotate] call defensively: the effective file is backed by an in-memory `LightVirtualFile`
      * without a real parent, so individual checks (ISL/MessagesFile existence, …) may throw. Such isolated
-     * failures must not abort the whole recording run.
+     * failures must not abort the whole recording run. Only a cancellation by the IDE is passed on.
      */
     private inline fun safeAnnotate(annotate: () -> Unit) {
         try {
             annotate()
+        } catch (e: ProcessCanceledException) {
+            throw e
         } catch (_: Exception) {
             // Ignore: one failing element check must not stop the combined analysis.
         }

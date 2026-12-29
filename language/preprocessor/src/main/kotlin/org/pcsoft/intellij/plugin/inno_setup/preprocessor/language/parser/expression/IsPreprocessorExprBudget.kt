@@ -12,23 +12,33 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression
 
+import com.intellij.openapi.progress.ProgressManager
+
 /**
  * Bounds the effort of resolving one expression through other `#define`s and macros. Every reference costs one step;
  * without a bound a few dozen lines of the form `#define B A + A` need 2^n of them.
  *
- * The outermost [step] starts a new expression and therefore resets the count. Not thread-safe, like the resolvers
- * using it.
+ * The outermost [step] starts a new expression and therefore resets the count, while [fileLimit] keeps counting across
+ * all expressions of the file. Not thread-safe, like the resolvers using it.
+ *
+ * @param fileLimit the limit shared by everything that works on the same file.
  */
-class IsPreprocessorExprBudget {
+class IsPreprocessorExprBudget(private val fileLimit: IsPreprocessorExprFileLimit = IsPreprocessorExprFileLimit()) {
 
     private var steps = 0
     private var depth = 0
     private var levels = 0
+    private var gaveUp = false
 
-    /** Runs [action] as one step, or returns [whenExhausted] when [MAX_STEPS] or [MAX_DEPTH] is reached. */
-    fun <T> step(whenExhausted: T, action: () -> T): T {
+    /**
+     * Runs [action], which processes [characters] of source text, as one step. Returns [whenExhausted] when [MAX_STEPS],
+     * [MAX_DEPTH] or the limit of the file is reached. Ends with the usual exception when the IDE cancels the work.
+     */
+    fun <T> step(characters: Int, whenExhausted: T, action: () -> T): T {
+        ProgressManager.checkCanceled()
         if (depth == 0) steps = 0
-        if (depth >= MAX_DEPTH || steps >= MAX_STEPS) return whenExhausted
+        if (depth >= MAX_DEPTH || steps >= MAX_STEPS) return giveUp(whenExhausted)
+        if (!charge(characters + STEP_COST)) return whenExhausted
 
         steps++
         depth++
@@ -44,7 +54,7 @@ class IsPreprocessorExprBudget {
      * expression and those it is referenced from exceed [MAX_LEVELS] together. Keeps the call stack from overflowing.
      */
     fun <T> descend(expressionDepth: Int, whenExhausted: T, action: () -> T): T {
-        if (levels + expressionDepth > MAX_LEVELS) return whenExhausted
+        if (levels + expressionDepth > MAX_LEVELS) return giveUp(whenExhausted)
 
         levels += expressionDepth
         return try {
@@ -52,6 +62,32 @@ class IsPreprocessorExprBudget {
         } finally {
             levels -= expressionDepth
         }
+    }
+
+    /** Accounts for processing [characters] outside of a [step]; `false` when the file has used up its share. */
+    fun charge(characters: Int): Boolean {
+        val accepted = fileLimit.charge(characters)
+        if (!accepted) gaveUp = true
+        return accepted
+    }
+
+    /** Marks the running computation as incomplete and returns [result], see [remember]. */
+    fun <T> giveUp(result: T): T {
+        gaveUp = true
+        return result
+    }
+
+    /**
+     * Runs [compute] and passes its result to [store], unless a limit was hit on the way. Such a result only holds for the
+     * expression that ran into the limit; reached on a shorter path, the same `#define` may well be computable.
+     */
+    fun <T> remember(store: (T) -> Unit, compute: () -> T): T {
+        val outerGaveUp = gaveUp
+        gaveUp = false
+        val result = compute()
+        if (!gaveUp) store(result)
+        gaveUp = gaveUp || outerGaveUp
+        return result
     }
 
     companion object {
@@ -63,5 +99,8 @@ class IsPreprocessorExprBudget {
 
         /** Highest number of nested levels of all expressions referring to each other, taken together. */
         const val MAX_LEVELS: Int = 600
+
+        /** Characters charged for each step in addition to its text, because even the shortest expression costs time. */
+        private const val STEP_COST = 50
     }
 }

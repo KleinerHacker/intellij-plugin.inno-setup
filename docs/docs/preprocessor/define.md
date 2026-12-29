@@ -261,6 +261,10 @@ than 10,000 references to other symbols, counts as not computable. No value is s
 stay undecided. The same applies to an expression that is nested too deeply or has more than 1,000 operators; it is marked
 with an error in the editor. Building is not affected by these limits.
 
+There is also a limit for each file as a whole: once all its values together exceed 16 million characters, or computing them
+takes too much time, the remaining ones count as not computable. A value shown at the end of a line is cut after 200
+characters.
+
 ---
 
 ## Built-in function reference

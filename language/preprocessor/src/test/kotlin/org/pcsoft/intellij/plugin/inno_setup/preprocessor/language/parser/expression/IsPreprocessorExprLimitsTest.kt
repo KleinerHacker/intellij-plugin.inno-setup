@@ -12,6 +12,9 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression
 
+import com.intellij.openapi.progress.EmptyProgressIndicator
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.ProgressManager
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression.IsPreprocessorExprValue.IntValue
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.test.IsTimedBasePlatformTestCase
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
@@ -113,5 +116,29 @@ class IsPreprocessorExprLimitsTest : IsTimedBasePlatformTestCase() {
             listOf(IsPreprocessorExprDefineInfo("Last", "M20000()", 30_000)), macros
         )
         assertEquals(IsPreprocessorExprType.ANY, resolver.typeOfReference("Last", 40_000))
+    }
+
+    /**
+     * The IDE cancels highlighting as soon as the user types. Computing a value or a type has to stop then with the usual
+     * exception, instead of ending with "not computable" or running on in the background.
+     */
+    fun testCancellationIsPassedOn() {
+        val defines = listOf(IsPreprocessorExprDefineInfo("A", "1", 0))
+        assertCancelled { IsPreprocessorExprValueResolver(defines).valueOfReference("A", 10) }
+        assertCancelled { IsPreprocessorExprTypeResolver(defines).typeOfReference("A", 10) }
+    }
+
+    private fun assertCancelled(action: () -> Unit) {
+        val indicator = EmptyProgressIndicator()
+        var cancelled = false
+        try {
+            ProgressManager.getInstance().runProcess(Runnable {
+                indicator.cancel()
+                action()
+            }, indicator)
+        } catch (_: ProcessCanceledException) {
+            cancelled = true
+        }
+        assertTrue("The cancellation must reach the caller", cancelled)
     }
 }

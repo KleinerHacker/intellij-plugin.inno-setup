@@ -65,4 +65,20 @@ class IsCompilerDefinesTest : IsTimedTestCase() {
     fun testIsccArgumentsOfBlankInputAreEmpty() {
         assertTrue(IsCompilerDefines.toIsccArguments("").isEmpty())
     }
+
+    /** Any kind of whitespace on both sides of an `=` belongs to the assignment, also around several of them. */
+    fun testWhitespaceAroundAssignmentsIsRemoved() {
+        assertEquals(
+            mapOf("A" to "1", "B" to "2", "C" to "=3", "D" to null),
+            IsCompilerDefines.parse("A \t= \n1 B  =2 C = = 3 D"),
+        )
+    }
+
+    /** The field is stored in a project file, so it may contain long runs of spaces that lead to no assignment. */
+    fun testLongRunsOfSpacesAreParsedQuickly() {
+        val spaces = " ".repeat(1_000_000)
+        val start = System.nanoTime()
+        assertEquals(mapOf("A" to null, "B" to "1"), IsCompilerDefines.parse("A${spaces}B$spaces=${spaces}1"))
+        assertTrue("Parsing took too long", System.nanoTime() - start < 30_000_000_000)
+    }
 }
