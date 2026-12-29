@@ -23,6 +23,7 @@ class IsPreprocessorExprBudget {
 
     private var steps = 0
     private var depth = 0
+    private var levels = 0
 
     /** Runs [action] as one step, or returns [whenExhausted] when [MAX_STEPS] or [MAX_DEPTH] is reached. */
     fun <T> step(whenExhausted: T, action: () -> T): T {
@@ -38,11 +39,29 @@ class IsPreprocessorExprBudget {
         }
     }
 
+    /**
+     * Runs [action], which walks an expression nested [expressionDepth] levels deep, or returns [whenExhausted] when that
+     * expression and those it is referenced from exceed [MAX_LEVELS] together. Keeps the call stack from overflowing.
+     */
+    fun <T> descend(expressionDepth: Int, whenExhausted: T, action: () -> T): T {
+        if (levels + expressionDepth > MAX_LEVELS) return whenExhausted
+
+        levels += expressionDepth
+        return try {
+            action()
+        } finally {
+            levels -= expressionDepth
+        }
+    }
+
     companion object {
         /** Highest number of steps for one expression. */
         const val MAX_STEPS: Int = 10_000
 
         /** Longest chain of `#define`s and macros referring to each other. */
         const val MAX_DEPTH: Int = 200
+
+        /** Highest number of nested levels of all expressions referring to each other, taken together. */
+        const val MAX_LEVELS: Int = 600
     }
 }

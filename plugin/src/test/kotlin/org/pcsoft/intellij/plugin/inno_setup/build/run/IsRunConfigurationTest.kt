@@ -13,6 +13,7 @@
 package org.pcsoft.intellij.plugin.inno_setup.build.run
 
 import com.intellij.execution.configurations.RuntimeConfigurationException
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.testFramework.replaceService
 import org.jdom.Element
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
@@ -262,8 +263,11 @@ class IsRunConfigurationTest : IsTimedBasePlatformTestCase() {
         )
     }
 
-    private fun validationMessage(path: String): String? = try {
-        config().apply { scriptPath = path }.checkConfiguration()
+    private fun validationMessage(path: String, buildConfig: String? = null): String? = try {
+        config().apply {
+            scriptPath = path
+            buildConfig?.let { buildConfigurationName = it }
+        }.checkConfiguration()
         null
     } catch (e: RuntimeConfigurationException) {
         e.localizedMessage
@@ -271,5 +275,34 @@ class IsRunConfigurationTest : IsTimedBasePlatformTestCase() {
 
     private companion object {
         const val FOREIGN_SCRIPT = "//localhost/no-such-share/setup.iss"
+    }
+
+    // ── HTML in messages ─────────────────────────────────────────────────────────
+
+    /**
+     * The run configuration dialog renders validation messages as HTML. A script path from a shared run configuration
+     * must therefore arrive escaped, both when the file is missing and when it is on a blocked network share.
+     */
+    fun testValidationEscapesHtmlInScriptPath() {
+        val missing = "/no-such-dir/<img src='x'>.iss"
+        assertEquals(
+            PluginBundle.message("run.config.error.script_missing", StringUtil.escapeXmlEntities(missing)),
+            validationMessage(missing)
+        )
+
+        setTrusted(false)
+        assertFalse(validationMessage("//localhost/no-such-share/<img src='x'>.iss")!!.contains("<"))
+    }
+
+    /** The same applies to the name of a build configuration that does not exist. */
+    fun testValidationEscapesHtmlInBuildConfigurationName() {
+        val script = existingScript()
+        try {
+            val message = validationMessage(script.absolutePath, "<html><img src='x'>")!!
+            assertFalse(message, message.contains("<"))
+            assertTrue(message, message.contains("&lt;img"))
+        } finally {
+            script.delete()
+        }
     }
 }

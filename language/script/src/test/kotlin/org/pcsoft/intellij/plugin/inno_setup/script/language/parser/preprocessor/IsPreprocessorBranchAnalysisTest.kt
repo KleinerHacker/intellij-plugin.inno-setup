@@ -291,4 +291,13 @@ class IsPreprocessorBranchAnalysisTest : IsTimedBasePlatformTestCase() {
         val defines = (1..40).joinToString("") { "#define A$it A${it - 1} + A${it - 1}\n" }
         assertStates("#define A0 \"x\"\n$defines#if A40 == \"x\"\n#endif\n", IsBranchState.UNKNOWN)
     }
+
+    /**
+     * A condition that is nested too deeply is not evaluated at all. Its branch must stay undecided rather than being
+     * greyed out, and the conditions after it are decided as usual.
+     */
+    fun testTooDeeplyNestedConditionIsUndecidable() {
+        val nested = "(".repeat(300) + "1" + ")".repeat(300)
+        assertStates("#if $nested\n#endif\n#if 1\n#endif\n", IsBranchState.UNKNOWN, IsBranchState.ACTIVE)
+    }
 }

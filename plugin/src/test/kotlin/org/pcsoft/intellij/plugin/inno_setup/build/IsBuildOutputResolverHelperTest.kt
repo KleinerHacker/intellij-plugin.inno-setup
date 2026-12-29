@@ -83,6 +83,30 @@ class IsBuildOutputResolverHelperTest {
         assertNull(IsBuildOutputResolver.parseOutputDir("[Setup]\nAppName=x"))
     }
 
+    /** Indentation and spaces around `=` and behind the value are allowed in a script and not part of the directory. */
+    @Test
+    fun `ignores spaces around key and value`() {
+        assertEquals("My Out", IsBuildOutputResolver.parseOutputDir("[Setup]\r\n \tOutputDir \t= My Out \t\r\nAppName=x"))
+    }
+
+    /** An empty `OutputDir` has no value; the following line belongs to another directive and must not be taken for it. */
+    @Test
+    fun `empty output dir does not reach into the next line`() {
+        assertNull(IsBuildOutputResolver.parseOutputDir("[Setup]\nOutputDir=\nAppName=x"))
+    }
+
+    /**
+     * Long runs of blank lines or spaces used to take quadratic time and could block a build for minutes. Both inputs must
+     * be handled within the timeout, which is far above the linear and far below the former run time.
+     */
+    @Test(timeout = 20_000)
+    fun `large whitespace runs are parsed quickly`() {
+        assertEquals("Out", IsBuildOutputResolver.parseOutputDir("\n".repeat(1_000_000) + "OutputDir=Out"))
+
+        val value = "a" + " ".repeat(1_000_000) + "b"
+        assertEquals(value, IsBuildOutputResolver.parseOutputDir("OutputDir=$value"))
+    }
+
     // ── expandOutputDir ──────────────────────────────────────────────────────────
 
     /**

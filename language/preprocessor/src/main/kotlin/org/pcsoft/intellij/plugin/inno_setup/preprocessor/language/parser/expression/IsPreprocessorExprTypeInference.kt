@@ -321,7 +321,14 @@ class IsPreprocessorExprTypeInference(
     }
 
     private fun binaryType(node: IsPreprocessorExprBinary): IsPreprocessorExprType {
-        val leftType = infer(node.left)
+        val chain = node.leftChain()
+        return chain.asReversed().fold(infer(chain.last().left)) { leftType, operation ->
+            binaryType(operation, leftType)
+        }
+    }
+
+    /** Type of [node] whose left operand has already been inferred as [leftType]. */
+    private fun binaryType(node: IsPreprocessorExprBinary, leftType: IsPreprocessorExprType): IsPreprocessorExprType {
         val rightType = infer(node.right)
         val operator = node.operator
 

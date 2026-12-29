@@ -84,10 +84,20 @@ class IsPreprocessorExprEvaluator(
     }
 
     private fun binary(node: IsPreprocessorExprBinary): IsPreprocessorExprValue? {
-        val left = evaluate(node.left) ?: return null
-        val right = evaluate(node.right) ?: return null
-        val op = node.operator
+        val chain = node.leftChain()
+        var result = evaluate(chain.last().left) ?: return null
+        for (operation in chain.asReversed()) {
+            val right = evaluate(operation.right) ?: return null
+            result = compute(operation.operator, result, right) ?: return null
+        }
+        return result
+    }
 
+    private fun compute(
+        op: IsPreprocessorExprBinaryOperator,
+        left: IsPreprocessorExprValue,
+        right: IsPreprocessorExprValue,
+    ): IsPreprocessorExprValue? {
         // String concatenation: `+` between two strings.
         if (op == IsPreprocessorExprBinaryOperator.PLUS && (left is StrValue || right is StrValue)) {
             if (left !is StrValue || right !is StrValue) return null

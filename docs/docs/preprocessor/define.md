@@ -258,7 +258,8 @@ under **Settings | Editor | Inlay Hints**.
 
 Values are computed only up to a certain size: a string of more than 65,536 characters, or an expression that needs more
 than 10,000 references to other symbols, counts as not computable. No value is shown then, and conditions depending on it
-stay undecided.
+stay undecided. The same applies to an expression that is nested too deeply or has more than 1,000 operators; it is marked
+with an error in the editor. Building is not affected by these limits.
 
 ---
 

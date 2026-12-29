@@ -83,4 +83,12 @@ class IsScriptBuildActionTest : IsTimedBasePlatformTestCase() {
         assertFalse(p.isEnabled)
         assertEquals(PluginBundle.message("build.untrusted"), p.description)
     }
+
+    /**
+     * The menu entry shows the name of a build configuration, which is read from a file of the project. Swing would render
+     * a name starting with `<html>` as HTML, so the entry must show it as plain text.
+     */
+    fun testMenuTextContainsNoHtml() {
+        assertEquals("‹html›‹img src='x'›", IsScriptBuildAction("<html><img src='x'>").templatePresentation.text)
+    }
 }

@@ -42,6 +42,7 @@ import org.pcsoft.intellij.plugin.inno_setup.build.IsBuildOutputMode
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.types.IsPlainUiText
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
 import javax.swing.ListCellRenderer
@@ -389,7 +390,7 @@ class IsBuildSettingsConfigurable(private val project: Project) : SearchableConf
         val duplicate = working.groupBy { it.name }.entries.firstOrNull { it.value.size > 1 }
         if (duplicate != null)
             throw ConfigurationException(
-                PluginBundle.message("settings.build.config.error.duplicate", duplicate.key)
+                PluginBundle.message("settings.build.config.error.duplicate", IsPlainUiText.of(duplicate.key))
             )
     }
 

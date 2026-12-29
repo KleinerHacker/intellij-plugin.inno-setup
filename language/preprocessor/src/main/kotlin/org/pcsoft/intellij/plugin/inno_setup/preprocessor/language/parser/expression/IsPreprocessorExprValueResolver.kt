@@ -41,8 +41,13 @@ class IsPreprocessorExprValueResolver(
 
     /** Value of [expression] evaluated as if it appeared on a line at position [order]. */
     fun evaluate(expression: String, order: Int): IsPreprocessorExprValue? =
+        evaluateWithin(expression, evaluatorFor(expression, order))
+
+    /** Evaluates [expression] with [evaluator] as one step of the [budget]. */
+    private fun evaluateWithin(expression: String, evaluator: IsPreprocessorExprEvaluator): IsPreprocessorExprValue? =
         budget.step(null) {
-            evaluatorFor(expression, order).evaluate(IsPreprocessorExprParser.parse(expression).ast)
+            val parsed = IsPreprocessorExprParser.parse(expression)
+            budget.descend(parsed.depth, null) { evaluator.evaluate(parsed.ast) }
         }
 
     /** Value of the identifier [name] referenced from a line at [beforeOrder], or `null` when not computable. */
@@ -114,10 +119,7 @@ class IsPreprocessorExprValueResolver(
 
         visitingMacros += key
         return try {
-            budget.step(null) {
-                evaluatorFor(macro.body, macro.order, boundParams = bound)
-                    .evaluate(IsPreprocessorExprParser.parse(macro.body).ast)
-            }
+            evaluateWithin(macro.body, evaluatorFor(macro.body, macro.order, boundParams = bound))
         } finally {
             visitingMacros -= key
         }

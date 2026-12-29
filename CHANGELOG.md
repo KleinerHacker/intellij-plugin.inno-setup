@@ -19,6 +19,11 @@
   line; `#define` values beyond a sensible size count as not computable. Building is not affected.
 - **Quick documentation shows `#define` values as plain text.** HTML inside a value was rendered before, which could load
   images from the internet.
+- **Names and paths from a project are shown as plain text.** HTML in the name of a build configuration or in the path of a
+  script was rendered in menus, dialogs and the banner above the editor, which could load images from the internet.
+- **Unusual script lines no longer block or crash the analysis.** Paths with very many `{`, very long preprocessor lines and
+  extremely nested expressions could take minutes or fail. An expression that is nested too deeply or has more than 1,000
+  operators is now marked in the editor and not analyzed. Building is not affected.
 - **A run launches the installer that was just built.** If the output directory held several programs, any of them could be
   started. Now the most recent one is used and, after a compilation, only a file written by it. The memory of what is
   already built moved to the workspace file, so every script is compiled once more after the update.
@@ -31,6 +36,7 @@
 
 ### Fixed
 
+- **An empty `OutputDir=` no longer takes the next line as its value** when the plugin looks for the generated installer.
 - **Plugin did not load.** The IDE refused to load the plugin with "Cannot resolve
   /META-INF/inno-setup-preprocessor.xml", because the language modules were packed into a sub folder of the plugin
   where the plugin descriptor could not reach them. They are now shipped next to the main plugin JAR again.

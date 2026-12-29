@@ -24,6 +24,7 @@ import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationSe
 import org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunConfigurationType
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
+import org.pcsoft.intellij.plugin.inno_setup.types.IsPlainUiText
 
 /**
  * Runs a single `.iss` script with one named build configuration. It creates a ghost run configuration and
@@ -31,7 +32,11 @@ import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
  * [IsScriptRunGroup]. Greyed out for included scripts.
  */
 class IsScriptRunAction(private val buildConfigName: String) :
-    DumbAwareAction({ buildConfigName }, { PluginBundle.message("action.iss.run_script.description") }, IsBuildConfigurationActions.ICON) {
+    DumbAwareAction(
+        { IsPlainUiText.of(buildConfigName) },
+        { PluginBundle.message("action.iss.run_script.description") },
+        IsBuildConfigurationActions.ICON
+    ) {
 
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 

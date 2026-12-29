@@ -20,6 +20,7 @@ import com.intellij.execution.configurations.RuntimeConfigurationException
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.text.StringUtil
 import org.jdom.Element
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
@@ -79,21 +80,27 @@ class IsRunConfiguration(
     private fun isScriptPathBlocked(path: String): Boolean =
         IsNetworkPaths.isBlocked(path, project.basePath, IsProjectTrustService.getInstance(project).isTrusted())
 
+    /**
+     * Checks script and build configuration. The dialog renders the messages as HTML, therefore values that come from the
+     * (possibly shared) run configuration are escaped.
+     */
     override fun checkConfiguration() {
         if (scriptPath.isBlank())
             throw RuntimeConfigurationException(PluginBundle.message("run.config.error.no_script"))
         // Must precede the file check: a shared run configuration could otherwise name a foreign server.
         if (isScriptPathBlocked(scriptPath))
-            throw RuntimeConfigurationException(PluginBundle.message("run.config.error.untrusted_path", scriptPath))
+            throw RuntimeConfigurationException(PluginBundle.message("run.config.error.untrusted_path", escaped(scriptPath)))
         if (!File(scriptPath).isFile)
-            throw RuntimeConfigurationException(PluginBundle.message("run.config.error.script_missing", scriptPath))
+            throw RuntimeConfigurationException(PluginBundle.message("run.config.error.script_missing", escaped(scriptPath)))
         if (buildConfigurationName.isBlank())
             throw RuntimeConfigurationException(PluginBundle.message("run.config.error.no_build_config"))
         if (buildConfiguration() == null)
             throw RuntimeConfigurationException(
-                PluginBundle.message("run.config.error.build_config_missing", buildConfigurationName)
+                PluginBundle.message("run.config.error.build_config_missing", escaped(buildConfigurationName))
             )
     }
+
+    private fun escaped(value: String): String = StringUtil.escapeXmlEntities(value)
 
     override fun getState(executor: Executor, environment: ExecutionEnvironment): IsRunProfileState =
         IsRunProfileState(this, environment)

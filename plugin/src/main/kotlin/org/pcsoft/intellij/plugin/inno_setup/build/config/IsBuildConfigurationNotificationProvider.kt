@@ -27,6 +27,7 @@ import com.intellij.ui.dsl.listCellRenderer.listCellRenderer
 import org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
+import org.pcsoft.intellij.plugin.inno_setup.types.IsPlainUiText
 import java.util.function.Function
 import javax.swing.JComponent
 import javax.swing.ListCellRenderer
@@ -54,7 +55,7 @@ class IsBuildConfigurationNotificationProvider : EditorNotificationProvider {
         val candidates = runManager.allSettings.filter { it.configuration is IsRunConfiguration }
         val message = when {
             selected is IsRunConfiguration -> PluginBundle.message(
-                "editor.notification.build_config_missing", selected.buildConfigurationName
+                "editor.notification.build_config_missing", IsPlainUiText.of(selected.buildConfigurationName)
             )
 
             else -> PluginBundle.message("editor.notification.no_run_config")

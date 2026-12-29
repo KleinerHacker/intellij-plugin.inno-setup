@@ -86,7 +86,9 @@ object IsPreprocessorVersionSupport {
         val blanked = STRING_LITERAL.replace(expression) { " ".repeat(it.value.length) }
         return IDENTIFIER.findAll(blanked).mapNotNull { match ->
             val name = match.value
-            val isCall = blanked.substring(match.range.last + 1).trimStart().startsWith("(")
+            // Looked up by index: copying the rest of the text for every name takes quadratic time.
+            val next = (match.range.last + 1..blanked.lastIndex).firstOrNull { !blanked[it].isWhitespace() }
+            val isCall = next != null && blanked[next] == '('
             val (since, until) = if (isCall) {
                 spec.builtinFunctions.firstOrNull { it.name.equals(name, ignoreCase = true) }
                     ?.let { it.since to it.until }

@@ -143,7 +143,7 @@ class IsPreprocessorExprTypeResolver(
 
         visiting += key
         val type = try {
-            budget.step(IsPreprocessorExprType.ANY) { inferDefineType(target) }
+            inferDefineType(target)
         } finally {
             visiting -= key
         }
@@ -233,7 +233,6 @@ class IsPreprocessorExprTypeResolver(
         val bound = macro.parameters.mapIndexed { i, p ->
             p.name to if (i == index) probe else (p.declaredType ?: IsPreprocessorExprType.ANY)
         }.toMap()
-        val ast = IsPreprocessorExprParser.parse(macro.body).ast
         val inference = IsPreprocessorExprTypeInference(
             referenceType = { bound[it] ?: typeOfReference(it, macro.order) },
             functionCallType = { name, argTypes -> functionCallType(name, argTypes, macro.order) },
@@ -241,7 +240,7 @@ class IsPreprocessorExprTypeResolver(
             isArray = { it !in bound && isArray(it, macro.order) },
             builtinSignature = { builtinSignature(it) },
         )
-        inference.infer(ast)
+        inferWithin(macro.body, inference)
         return inference.errors.isNotEmpty()
     }
 
@@ -283,7 +282,7 @@ class IsPreprocessorExprTypeResolver(
                     ?: parameter.defaultValue?.let { defaultType(it, macro.order) }
                 type?.let { parameter.name to it }
             }.toMap()
-            budget.step(IsPreprocessorExprType.ANY) { inferMacroBodyType(macro, bound) }
+            inferMacroBodyType(macro, bound)
         } finally {
             visitingMacros -= key
         }
@@ -294,29 +293,36 @@ class IsPreprocessorExprTypeResolver(
         macro: IsPreprocessorExprFunctionMacroInfo,
         bound: Map<String, IsPreprocessorExprType>,
     ): IsPreprocessorExprType {
-        val ast = IsPreprocessorExprParser.parse(macro.body).ast
-        return IsPreprocessorExprTypeInference(
+        val inference = IsPreprocessorExprTypeInference(
             referenceType = { bound[it] ?: typeOfReference(it, macro.order) },
             functionCallType = { name, argTypes -> functionCallType(name, argTypes, macro.order) },
             functionMacroSignature = { anyMacroSignatureOrNull(it) },
             isArray = { it !in bound && isArray(it, macro.order) },
             builtinSignature = { builtinSignature(it) },
-        ).infer(ast)
+        )
+        return inferWithin(macro.body, inference)
     }
 
     /** Type of a parameter's default expression as seen from the macro's own declaration line. */
-    private fun defaultType(expression: String, order: Int): IsPreprocessorExprType =
-        IsPreprocessorExprTypeInference(
+    private fun defaultType(expression: String, order: Int): IsPreprocessorExprType {
+        val inference = IsPreprocessorExprTypeInference(
             referenceType = { typeOfReference(it, order) },
             functionCallType = { name, argTypes -> functionCallType(name, argTypes, order) },
             isArray = { isArray(it, order) },
             builtinSignature = { builtinSignature(it) },
-        ).infer(IsPreprocessorExprParser.parse(expression).ast)
-
-    private fun inferDefineType(define: IsPreprocessorExprDefineInfo): IsPreprocessorExprType {
-        val ast = IsPreprocessorExprParser.parse(define.expression).ast
-        return inferenceAt(define.order).infer(ast)
+        )
+        return inferWithin(expression, inference)
     }
+
+    private fun inferDefineType(define: IsPreprocessorExprDefineInfo): IsPreprocessorExprType =
+        inferWithin(define.expression, inferenceAt(define.order))
+
+    /** Type of [expression] according to [inference], as one step of the [budget]. */
+    private fun inferWithin(expression: String, inference: IsPreprocessorExprTypeInference): IsPreprocessorExprType =
+        budget.step(IsPreprocessorExprType.ANY) {
+            val parsed = IsPreprocessorExprParser.parse(expression)
+            budget.descend(parsed.depth, IsPreprocessorExprType.ANY) { inference.infer(parsed.ast) }
+        }
 }
 
 /**

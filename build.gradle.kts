@@ -108,9 +108,9 @@ tasks {
 
     register<Exec>("installDocs") {
         group = "MKDocs"
-        description = "Install mkdocs and dependencies in the versions pinned in docs/requirements.txt"
+        description = "Install mkdocs and dependencies in the versions and with the checksums of docs/requirements.txt"
         workingDir = file("docs")
-        commandLine("python", "-m", "pip", "install", "-r", "requirements.txt")
+        commandLine("python", "-m", "pip", "install", "--require-hashes", "-r", "requirements.txt")
     }
 
     register<Exec>("runDocs") {

@@ -13,7 +13,9 @@
 package org.pcsoft.intellij.plugin.inno_setup.build.config
 
 import com.intellij.execution.RunManager
+import com.intellij.openapi.fileEditor.impl.text.TextEditorProvider
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.EditorNotificationPanel
 import org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunConfigurationType
 import org.pcsoft.intellij.plugin.inno_setup.test.IsTimedBasePlatformTestCase
@@ -88,5 +90,21 @@ class IsBuildConfigurationNotificationProviderTest : IsTimedBasePlatformTestCase
     fun testIgnoresNonScriptFiles() {
         val text = myFixture.addFileToProject("readme.txt", "hi").virtualFile
         assertNull(provider.collectNotificationData(project, text))
+    }
+
+    /**
+     * The banner repeats its text as an HTML tooltip when it is cut off. The name of the missing build configuration comes
+     * from a run configuration that may be shared with the project, so no tag of it may reach the banner.
+     */
+    fun testMissingBuildConfigurationIsNamedWithoutHtml() {
+        select("<img src='x'>")
+
+        val data = provider.collectNotificationData(project, script)!!
+        myFixture.openFileInEditor(script)
+        val editor = TextEditorProvider.getInstance().getTextEditor(myFixture.editor)
+        val text = (data.apply(editor) as EditorNotificationPanel).text
+
+        assertTrue(text, text.contains("‹img src='x'›"))
+        assertFalse(text, text.contains("<"))
     }
 }

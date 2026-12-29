@@ -46,10 +46,13 @@ class IsRunConfigurationEditor(private val project: Project) : SettingsEditor<Is
 
     // Editable combo: lets the user pick any project `.iss` (including included ones) or type a path,
     // which is required to create a run configuration from scratch.
-    private val scriptCombo = ComboBox<String>().apply { isEditable = true }
+    private val scriptCombo = ComboBox<String>().apply {
+        isEditable = true
+        renderer = plainRenderer()
+    }
 
     private val languageLabel = JLabel(PluginBundle.message("run.config.editor.language") + ":")
-    private val languageCombo = ComboBox<String>()
+    private val languageCombo = ComboBox<String>().apply { renderer = plainRenderer() }
     private val languageRow = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
         alignmentX = Component.LEFT_ALIGNMENT
         add(languageLabel)
@@ -217,4 +220,9 @@ class IsRunConfigurationEditor(private val project: Project) : SettingsEditor<Is
     }
 
     override fun createEditor(): JComponent = panel
+
+    /** Shows the entries as plain text; the default renderer would treat a value starting with `<html>` as HTML. */
+    @Suppress("UNCHECKED_CAST")
+    private fun plainRenderer(): ListCellRenderer<String> =
+        listCellRenderer<String>("") { text(value) } as ListCellRenderer<String>
 }

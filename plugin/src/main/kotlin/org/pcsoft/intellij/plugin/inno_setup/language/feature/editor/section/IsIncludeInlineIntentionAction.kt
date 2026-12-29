@@ -31,6 +31,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.Is
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionPreprocessorLine
+import org.pcsoft.intellij.plugin.inno_setup.types.IsPlainUiText
 
 /**
  * Intention action that replaces an `#include "file"` line with the verbatim content of the included
@@ -74,7 +75,7 @@ class IsIncludeInlineIntentionAction : IntentionAction {
         // Ask whether to delete the now-inlined include file; the default (focused) choice is "No".
         val deleteOriginal = ProjectFileIndex.getInstance(project).isInContent(target) && Messages.showDialog(
             project,
-            PluginBundle.message("intention.iss.include.inline.delete.message", target.presentableUrl),
+            PluginBundle.message("intention.iss.include.inline.delete.message", IsPlainUiText.of(target.presentableUrl)),
             PluginBundle.message("intention.iss.include.inline.delete.title"),
             arrayOf(Messages.getYesButton(), Messages.getNoButton()),
             /* defaultOptionIndex = */ 1,

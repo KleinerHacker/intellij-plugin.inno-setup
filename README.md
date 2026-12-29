@@ -29,7 +29,7 @@ To run the documentation site locally:
 ```bash
 # Install dependencies (once)
 cd docs
-pip install mkdocs mkdocs-material
+pip install --require-hashes -r requirements.txt
 
 # Serve locally
 mkdocs serve

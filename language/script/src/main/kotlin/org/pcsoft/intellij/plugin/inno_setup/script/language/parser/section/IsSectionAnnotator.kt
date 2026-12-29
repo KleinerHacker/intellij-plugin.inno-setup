@@ -739,7 +739,7 @@ class IsSectionAnnotator : Annotator {
      * other colon is reported as invalid.
      */
     private fun annotatePathCharacters(value: IsSectionParamValue, raw: String, holder: IsAnnotationSink) {
-        val stripped = raw.replace(Regex("\\{[^}]*}"), "")
+        val stripped = IsPathConstants.strip(raw)
         val invalid = sortedSetOf<Char>()
         stripped.forEachIndexed { i, c ->
             when {

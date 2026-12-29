@@ -1,0 +1,8 @@
+# Direct dependencies of the documentation toolchain. After a change regenerate requirements.txt, which also pins the
+# indirect ones and is the file that gets installed:
+#   pip-compile --generate-hashes --output-file=requirements.txt requirements.in
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+mkdocs-static-i18n==1.3.1
+ghp-import==2.1.0
+mike==2.2.0

@@ -23,7 +23,7 @@ updates:
     labels:
       - "dependencies"
 
-  # The MkDocs toolchain in docs/requirements.txt.
+  # The MkDocs toolchain: docs/requirements.in and the docs/requirements.txt generated from it (versions and checksums).
   - package-ecosystem: "pip"
     directory: "/docs"
     schedule:
