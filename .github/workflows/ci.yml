@@ -30,11 +30,11 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Detect changed paths
         id: filter
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         with:
           filters: |
             github:
@@ -57,8 +57,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # JDK, executable wrapper and Gradle caches come from the shared composite action. A plain
       # actions/setup-java with `cache: gradle` found no cache in the sibling jobs and spent minutes at the
       # end of the job trying to save one the registry rejected.
@@ -92,7 +91,7 @@ jobs:
     steps:
       # The local composite action can only be resolved once the repo is on disk.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
@@ -135,7 +134,7 @@ jobs:
       # .github/actions/setup-gradle.
       - name: Save shared build cache
         if: always()
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           enableCrossOsArchive: true
           path: ${{ github.workspace }}/.gradle-build-cache
@@ -155,7 +154,7 @@ jobs:
     steps:
       # The local composite action can only be resolved once the repo is on disk.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
@@ -174,7 +173,7 @@ jobs:
       #                 (idea.split.test.logs=true, see the module build scripts)
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-report-developer
           path: |
@@ -210,13 +209,13 @@ jobs:
     steps:
       # The local composite action can only be resolved once the repo is on disk.
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
       # The build tests compile through the plugin's own pipeline, which needs a real compiler.
       - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
+        run: choco install innosetup --version=6.7.1 --no-progress -y
         shell: pwsh
 
       # The gradle action runs the wrapper from bash and hands it the argument line word-split, so
@@ -234,7 +233,7 @@ jobs:
       # See the developer job above for what each of the three paths contributes.
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: test-report-integration
           path: |
@@ -268,7 +267,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
@@ -281,7 +280,7 @@ jobs:
 
       - name: Upload verification report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: plugin-verification-report
           path: '**/build/reports/pluginVerifier/**'
@@ -298,7 +297,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: ./.github/actions/setup-gradle
 
@@ -358,18 +357,15 @@ jobs:
     if: needs.changes.outputs.github == 'true' || needs.changes.outputs.docs == 'true'
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: 3.x
-
-      - name: Pip Update
-        run: pip install --upgrade pip
+          python-version: '3.15'
 
       - name: Set up JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'

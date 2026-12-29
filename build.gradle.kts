@@ -106,49 +106,11 @@ tasks {
         }
     }
 
-    register<Exec>("installMkDocs") {
-        group = null
-        description = "Install mkdocs"
-        workingDir = file("docs")
-        commandLine("python", "-m", "pip", "install", "--upgrade", "mkdocs")
-    }
-
-    register<Exec>("installMkDocsMaterial") {
-        group = null
-        description = "Install mkdocs-material"
-        workingDir = file("docs")
-        commandLine("python", "-m", "pip", "install", "--upgrade", "mkdocs-material")
-    }
-
-    register<Exec>("installGitHubPages") {
-        group = null
-        description = "Install ghp-import"
-        workingDir = file("docs")
-        commandLine("python", "-m", "pip", "install", "--upgrade", "ghp-import")
-    }
-
-    register<Exec>("installMike") {
-        group = null
-        description = "Install mike for versioned docs deployment"
-        workingDir = file("docs")
-        commandLine("python", "-m", "pip", "install", "--upgrade", "mike")
-    }
-
-    register<Exec>("installI18N") {
-        group = null
-        description = "Install i18n"
-        workingDir = file("docs")
-        commandLine("python", "-m", "pip", "install", "--upgrade", "mkdocs-static-i18n")
-    }
-
-    register("installDocs") {
+    register<Exec>("installDocs") {
         group = "MKDocs"
-        description = "Install mkdocs and dependencies"
-        dependsOn("installMkDocs")
-        dependsOn("installMkDocsMaterial")
-        dependsOn("installGitHubPages")
-        dependsOn("installI18N")
-        dependsOn("installMike")
+        description = "Install mkdocs and dependencies in the versions pinned in docs/requirements.txt"
+        workingDir = file("docs")
+        commandLine("python", "-m", "pip", "install", "-r", "requirements.txt")
     }
 
     register<Exec>("runDocs") {

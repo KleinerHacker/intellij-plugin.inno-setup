@@ -1,1 +1,7 @@
-mkdocs-material>=9.5
+# Toolchain of the documentation, installed by the Gradle task `installDocs`. Exact versions, because the tools run in the
+# release pipeline with write access to the repository. Dependabot proposes updates.
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+mkdocs-static-i18n==1.3.1
+ghp-import==2.1.0
+mike==2.2.0
