@@ -263,13 +263,21 @@ class IsPreprocessorBranchAnalysisTest : IsTimedBasePlatformTestCase() {
         assertStates("#define P \"$path\"\n#ifexist P\n#endif\n", IsBranchState.UNKNOWN)
     }
 
-    /** The cached analysis of an untouched file is recomputed once the project becomes trusted. */
+    /**
+     * The cached analysis of an untouched file is recomputed once the project becomes trusted. As in the IDE, the
+     * service stays the same object and only its state changes, because the cache observes that object.
+     */
     fun testIfExistIsDecidedAfterTheProjectBecameTrusted() {
-        setTrusted(false)
+        var trusted = false
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+
         val file = analyze("#ifexist \"//localhost/no-such-share/a.iss\"\n#endif\n")
         assertEquals(listOf(IsBranchState.UNKNOWN), IsPreprocessorBranchAnalysis.analyze(file).states.values.toList())
 
-        setTrusted(true)
+        trusted = true
         assertEquals(listOf(IsBranchState.INACTIVE), IsPreprocessorBranchAnalysis.analyze(file).states.values.toList())
     }
 

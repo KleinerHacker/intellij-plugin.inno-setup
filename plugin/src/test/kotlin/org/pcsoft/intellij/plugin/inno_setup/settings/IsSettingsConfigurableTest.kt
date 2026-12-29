@@ -75,8 +75,8 @@ class IsSettingsConfigurableTest : IsTimedBasePlatformTestCase() {
     }
 
     /**
-     * A directory without compiler is reported once the background check is done. Entering a directory that has one
-     * removes the message again.
+     * A directory without compiler is reported once the background check is done. Changing the path to a directory
+     * that has one removes the message again.
      */
     fun testMissingCompilerIsReported() {
         path.text = directory.path
@@ -84,8 +84,9 @@ class IsSettingsConfigurableTest : IsTimedBasePlatformTestCase() {
         assertTrue("the message must be visible", validation.isVisible)
         assertTrue(validation.text.contains("ISCC.exe"))
 
-        assertTrue(File(directory, "ISCC.exe").createNewFile())
-        path.text = directory.path
+        val installation = File(directory, "installed").apply { assertTrue(mkdir()) }
+        assertTrue(File(installation, "ISCC.exe").createNewFile())
+        path.text = installation.path
         waitForDetection()
         assertFalse("the message must be gone", validation.isVisible)
     }

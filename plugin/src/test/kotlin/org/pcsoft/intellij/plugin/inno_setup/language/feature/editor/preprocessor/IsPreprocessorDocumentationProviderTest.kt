@@ -110,7 +110,8 @@ class IsPreprocessorDocumentationProviderTest : IsTimedBasePlatformTestCase() {
         assertNotNull("Expected doc for the own #define name", doc)
         assertTrue("Doc must name the define", doc!!.contains("MyConst"))
         assertTrue("Doc must show the str type", doc.contains("str"))
-        assertTrue("Doc must show the computed value", doc.contains("\"1.0\""))
+        // The popup is HTML, so the quotes of the value are escaped.
+        assertTrue("Doc must show the computed value", doc.contains("&quot;1.0&quot;"))
     }
 
     fun testReferencedSimpleDefineShowsTypeAndComputedValue() {
