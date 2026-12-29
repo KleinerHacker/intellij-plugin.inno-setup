@@ -38,6 +38,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrus
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.build.IsScriptCollector
 import org.pcsoft.intellij.plugin.inno_setup.script.settings.IsSettingsService
+import org.pcsoft.intellij.plugin.inno_setup.settings.IsBuildHashService
 import org.pcsoft.intellij.plugin.inno_setup.settings.IsBuildSettingsService
 import org.pcsoft.intellij.plugin.inno_setup.settings.IsSettingsConfigurable
 import java.io.File
@@ -103,13 +104,16 @@ class IsCompilerService(private val project: Project) {
      * [buildConfig] are unchanged since the last successful build to the same output *and*
      * [hasArtifact] reports the produced installer is still present. Blocking — intended to be called
      * off the EDT. Streams to the build console and returns the aggregate task-runner result.
+     *
+     * [onCompile] is called right before ISCC is started, and not at all when the compile is skipped.
      */
     fun compileScriptForRun(
         scriptFile: VirtualFile,
         outputArg: String?,
         hasArtifact: Boolean,
         force: Boolean = false,
-        buildConfig: IsBuildConfiguration? = null
+        buildConfig: IsBuildConfiguration? = null,
+        onCompile: () -> Unit = {}
     ): ProjectTaskRunner.Result =
         runCompilation(
             listOf(scriptFile),
@@ -117,7 +121,8 @@ class IsCompilerService(private val project: Project) {
             force,
             outputArgFor = { outputArg },
             artifactPresent = { hasArtifact },
-            buildConfig = buildConfig
+            buildConfig = buildConfig,
+            onCompile = onCompile
         )
 
     /**
@@ -131,6 +136,7 @@ class IsCompilerService(private val project: Project) {
      * @param buildConfig      the selected build configuration, contributing `/D…` symbols, an output
      *                         directory override and extra ISCC options; the regular project build uses
      *                         none.
+     * @param onCompile        called right before ISCC is started for a script.
      */
     private fun runCompilation(
         scripts: List<VirtualFile>,
@@ -138,7 +144,8 @@ class IsCompilerService(private val project: Project) {
         force: Boolean,
         outputArgFor: ((VirtualFile) -> String?)? = null,
         artifactPresent: (VirtualFile) -> Boolean = { true },
-        buildConfig: IsBuildConfiguration? = null
+        buildConfig: IsBuildConfiguration? = null,
+        onCompile: () -> Unit = {}
     ): ProjectTaskRunner.Result {
         if (!IsProjectTrustService.getInstance(project).isTrusted()) {
             val consoleService = project.service<IsBuildConsoleService>()
@@ -176,7 +183,7 @@ class IsCompilerService(private val project: Project) {
         val resolver = IsBuildOutputResolver(project)
         val mode = outputMode()
         val installPath = IsSettingsService.getInstance().state.installationPath
-        val buildHashes = IsBuildSettingsService.getInstance(project).state.buildHashes
+        val buildHashes = IsBuildHashService.getInstance(project).state.buildHashes
         val defines = buildConfig?.isccDefines ?: emptyList()
         val extraOptions = buildConfig?.isccOptions ?: emptyList()
 
@@ -235,6 +242,7 @@ class IsCompilerService(private val project: Project) {
                         }
                     }
                 })
+                onCompile()
                 handler.startNotify()
                 handler.waitFor()
                 if (handler.exitCode != 0) hasErrors = true

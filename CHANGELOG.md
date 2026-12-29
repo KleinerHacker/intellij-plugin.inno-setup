@@ -14,6 +14,20 @@
   undecided. The share the project itself is located on and mapped network drives keep working.
 - **Environment variables are not sent to network shares.** While checking file paths, the editor no longer inserts
   environment variables or directory constants into a path on a foreign network share, not even in a trusted project.
+- **Small files can no longer freeze the IDE.** Includes and `#define`s that multiply each other could grow until the IDE
+  ran out of memory. The editor now stops at 5 MB, 1000 included files or 64 nested levels and says so on the `#include`
+  line; `#define` values beyond a sensible size count as not computable. Building is not affected.
+- **Quick documentation shows `#define` values as plain text.** HTML inside a value was rendered before, which could load
+  images from the internet.
+- **A run launches the installer that was just built.** If the output directory held several programs, any of them could be
+  started. Now the most recent one is used and, after a compilation, only a file written by it. The memory of what is
+  already built moved to the workspace file, so every script is compiled once more after the update.
+
+### Changed
+
+- **Inlining an `#include` shows the full path** before it deletes the included file, and no longer offers to delete files
+  outside the project.
+- **The Inno Setup settings page stays responsive.** The installation directory is now checked in the background.
 
 ### Fixed
 

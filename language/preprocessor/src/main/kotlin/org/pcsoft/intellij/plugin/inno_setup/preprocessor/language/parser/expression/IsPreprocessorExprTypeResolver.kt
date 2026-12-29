@@ -84,6 +84,8 @@ data class IsPreprocessorExprArrayElementInfo(
  *  2. **Cycle guard** — `visiting`/`visitingMacros` sets plus memoization break any residual cycle (e.g. a
  *     self-reference or an out-of-order script) by yielding [IsPreprocessorExprType.ANY].
  *
+ * An expression that exceeds the [IsPreprocessorExprBudget] is of type [IsPreprocessorExprType.ANY] as well.
+ *
  * @param defines all simple (non function-like) `#define`s of the file.
  * @param functionMacros all function-like macros of the file.
  * @param variableType resolves a predefined variable name to its type, or `null` if it is not one.
@@ -116,6 +118,7 @@ class IsPreprocessorExprTypeResolver(
     private val cache = HashMap<String, IsPreprocessorExprType>()
     private val visiting = HashSet<String>()
     private val visitingMacros = HashSet<String>()
+    private val budget = IsPreprocessorExprBudget()
 
     /**
      * Type of the identifier [name] referenced from a line at position [beforeOrder].
@@ -140,7 +143,7 @@ class IsPreprocessorExprTypeResolver(
 
         visiting += key
         val type = try {
-            inferDefineType(target)
+            budget.step(IsPreprocessorExprType.ANY) { inferDefineType(target) }
         } finally {
             visiting -= key
         }
@@ -280,7 +283,7 @@ class IsPreprocessorExprTypeResolver(
                     ?: parameter.defaultValue?.let { defaultType(it, macro.order) }
                 type?.let { parameter.name to it }
             }.toMap()
-            inferMacroBodyType(macro, bound)
+            budget.step(IsPreprocessorExprType.ANY) { inferMacroBodyType(macro, bound) }
         } finally {
             visitingMacros -= key
         }

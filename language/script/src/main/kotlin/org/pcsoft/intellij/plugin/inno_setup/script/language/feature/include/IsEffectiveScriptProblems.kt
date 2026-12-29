@@ -12,17 +12,20 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.script.language.feature.include
 
+import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.RecordedProblem
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.RecordingAnnotationHolder
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorAnnotator
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorFile
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.IsSectionAnnotator
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionPreprocessorLine
@@ -37,10 +40,13 @@ import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.
  * Problems in text that belongs to the host (main) file itself are dropped: those lines already run through the
  * normal annotator pass on the real file. So only problems that exist **because of** an inclusion (and only in
  * the combined context) are reported, each on its triggering `#include`. The result is cached per host file.
+ *
+ * A script that exceeds the [IsIncludeLimits] is not validated in combination, because parts of it are missing. Only
+ * the includes that were left out are reported then, as weak warnings.
  */
 object IsEffectiveScriptProblems {
 
-    /** ERROR/WARNING problems introduced by `#include`s, grouped by the host directive that introduced them. */
+    /** Problems introduced by `#include`s, grouped by the host directive that introduced them. */
     fun forHost(hostFile: IsScriptFile): Map<IsPreprocessorDirective, List<RecordedProblem>> =
         CachedValuesManager.getCachedValue(hostFile) {
             CachedValueProvider.Result.create(
@@ -52,6 +58,15 @@ object IsEffectiveScriptProblems {
 
     private fun compute(hostFile: IsScriptFile): Map<IsPreprocessorDirective, List<RecordedProblem>> {
         val attributed = hostFile.toAttributedEffectiveScript() ?: return emptyMap()
+        if (attributed.limitedIncludes.isNotEmpty()) {
+            val message = PluginBundle.message(
+                "annotation.include.limit",
+                IsIncludeLimits.MAX_SIZE_MB, IsIncludeLimits.MAX_INCLUDES, IsIncludeLimits.MAX_DEPTH
+            )
+            return attributed.limitedIncludes.mapNotNull { it.element }.associateWith {
+                listOf(RecordedProblem(HighlightSeverity.WEAK_WARNING, it.textRange, message))
+            }
+        }
         val effective = attributed.file
 
         // Problems recorded in the coordinate system of the effective file.

@@ -256,6 +256,10 @@ Only *computed* values are annotated. No hint is shown for:
 The same value is available in Quick Documentation (**Ctrl+Q**) of the macro. The hint can be switched off
 under **Settings | Editor | Inlay Hints**.
 
+Values are computed only up to a certain size: a string of more than 65,536 characters, or an expression that needs more
+than 10,000 references to other symbols, counts as not computable. No value is shown then, and conditions depending on it
+stay undecided.
+
 ---
 
 ## Built-in function reference

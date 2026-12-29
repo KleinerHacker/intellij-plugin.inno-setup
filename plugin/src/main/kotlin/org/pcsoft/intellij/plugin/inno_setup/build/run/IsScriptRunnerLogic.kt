@@ -97,15 +97,24 @@ object IsScriptRunnerLogic {
         return args
     }
 
+    /** Leeway for file systems that store modification times with a resolution of up to two seconds. */
+    private const val TIMESTAMP_TOLERANCE_MS = 2_000L
+
     /**
-     * Finds the primary setup executable (not `unins*.exe`) inside [outputDir].
+     * Finds the setup executable (not `unins*.exe`) inside [outputDir]. The directory may hold any number of other
+     * programs, so the most recently written one is taken.
+     *
+     * @param notBefore point in time (epoch milliseconds) the file must have been written at or after. Pass the start
+     *                  of the compilation to never pick up a file the compiler did not produce.
      */
-    fun findSetupExe(outputDir: File): File? =
+    @JvmOverloads
+    fun findSetupExe(outputDir: File, notBefore: Long = 0): File? =
         outputDir.listFiles { f ->
             f.isFile &&
                     f.extension.equals("exe", ignoreCase = true) &&
-                    !f.name.startsWith("unins", ignoreCase = true)
-        }?.firstOrNull()
+                    !f.name.startsWith("unins", ignoreCase = true) &&
+                    f.lastModified() >= notBefore - TIMESTAMP_TOLERANCE_MS
+        }?.maxWithOrNull(compareBy<File>({ it.lastModified() }, { it.name }))
 
     /**
      * Extracts the output directory from the `/O…` argument produced by [buildOutputArg].

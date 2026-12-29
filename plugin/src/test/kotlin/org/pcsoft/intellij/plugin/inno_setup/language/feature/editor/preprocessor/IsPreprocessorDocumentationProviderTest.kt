@@ -214,4 +214,31 @@ class IsPreprocessorDocumentationProviderTest : IsTimedBasePlatformTestCase() {
         assertNotNull(doc)
         assertFalse("Doc of a pure function must not note side effects", doc!!.contains("side effects"))
     }
+
+    // ── content taken from the script ─────────────────────────────────────────
+
+    /**
+     * The popup renders HTML. Markup inside the value of a `#define` must show up as the text it is, because an
+     * `<img>` would otherwise make the IDE load the address it names.
+     */
+    fun testMarkupInValueIsEscaped() {
+        val doc = docFor("#define Ev<caret>il \"<img src='http://localhost/x'>\"\n[Setup]\nAppName=Test\n")!!
+        assertFalse("markup must not reach the popup: $doc", doc.contains("<img"))
+        assertTrue("the value must be shown as text: $doc", doc.contains("&lt;img"))
+    }
+
+    /** The default value of a macro parameter is taken from the script as well and has to be escaped the same way. */
+    fun testMarkupInParameterDefaultIsEscaped() {
+        val doc = docFor("#define Ma<caret>cro(str A = \"<img src='x'>\") A\n[Setup]\nAppName=Test\n")!!
+        assertFalse("markup must not reach the popup: $doc", doc.contains("<img"))
+        assertTrue("the default must be shown as text: $doc", doc.contains("&lt;img"))
+    }
+
+    /** A long value is cut off, so the popup stays readable. */
+    fun testLongValueIsShortened() {
+        val doc = docFor("#define Lo<caret>ng \"${"x".repeat(2_000)}\"\n[Setup]\nAppName=Test\n")!!
+        assertTrue("the beginning must be shown", doc.contains("x".repeat(400)))
+        assertFalse("the rest must be cut off", doc.contains("x".repeat(501)))
+        assertTrue("the cut must be visible", doc.contains("…"))
+    }
 }

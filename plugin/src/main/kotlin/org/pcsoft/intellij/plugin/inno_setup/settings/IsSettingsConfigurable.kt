@@ -12,6 +12,8 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.settings
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.ui.ComboBox
@@ -21,6 +23,7 @@ import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.panel
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.settings.IsSettingsService
+import java.io.File
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
 import javax.swing.event.DocumentEvent
@@ -84,6 +87,18 @@ class IsSettingsConfigurable : SearchableConfigurable {
     private var validationLabel: JBLabel? = null
     private var minVersionCombo: ComboBox<String>? = null
 
+    /** Number of the latest detection; a result carrying an older number is outdated and dropped. */
+    private var detectionId = 0
+
+    /** The saved minimum version until the detection started by [reset] has filled the version list. */
+    private var pendingVersion: String? = null
+
+    /** Suppresses the detection while [reset] fills the path field. */
+    private var resetting = false
+
+    /** What was found in an installation directory. */
+    private class Detection(val version: String?, val compilerMissing: Boolean)
+
     /**
      * Returns the stable settings page id used by IntelliJ search.
      */
@@ -116,7 +131,9 @@ class IsSettingsConfigurable : SearchableConfigurable {
             override fun insertUpdate(e: DocumentEvent?) = refresh()
             override fun removeUpdate(e: DocumentEvent?) = refresh()
             override fun changedUpdate(e: DocumentEvent?) = refresh()
-            private fun refresh() = updateLabels(picker.text.trim())
+            private fun refresh() {
+                if (!resetting) detect(picker.text.trim())
+            }
         })
 
         return panel {
@@ -145,7 +162,7 @@ class IsSettingsConfigurable : SearchableConfigurable {
         // Treat a null/empty installation path equivalently: BaseState.string() collapses "" to null,
         // so a freshly cleared field would otherwise always read as modified.
         if ((pathField?.text?.trim() ?: "") != (service.state.installationPath ?: "")) return true
-        return minVersionCombo?.selectedItem?.toString() != service.state.minInnoVersion
+        return selectedVersion() != service.state.minInnoVersion
     }
 
     /**
@@ -153,40 +170,68 @@ class IsSettingsConfigurable : SearchableConfigurable {
      */
     override fun apply() {
         service.state.installationPath = pathField?.text?.trim() ?: ""
-        service.state.minInnoVersion = minVersionCombo?.selectedItem?.toString()
+        service.state.minInnoVersion = selectedVersion()
     }
+
+    /** The minimum version the page stands for: the saved one as long as the version list is not filled yet. */
+    private fun selectedVersion(): String? = pendingVersion ?: minVersionCombo?.selectedItem?.toString()
 
     /**
      * Restores UI values from the persistent settings state.
      */
     override fun reset() {
         val path = service.state.installationPath ?: ""
-        pathField?.text = path
-        // updateLabels fires via the document listener above; it rebuilds the combo
-        // for the detected major and selects the latest minor.
-        // Then we restore the saved selection if it is still valid for that major.
-        val savedVersion = service.state.minInnoVersion
-        if (savedVersion != null) {
-            val currentItems = (0 until (minVersionCombo?.itemCount ?: 0))
-                .map { minVersionCombo?.getItemAt(it) }
-            if (savedVersion in currentItems) {
-                minVersionCombo?.selectedItem = savedVersion
-            }
+        resetting = true
+        try {
+            pathField?.text = path
+        } finally {
+            resetting = false
         }
+        // The detection rebuilds the combo for the detected major version and then restores the saved selection
+        // if it is still valid for that major.
+        pendingVersion = service.state.minInnoVersion
+        detect(path.trim())
     }
 
     /**
      * Releases Swing component references owned by this configurable.
      */
     override fun disposeUIResources() {
+        detectionId++
+        pendingVersion = null
         pathField = null
         versionLabel = null
         validationLabel = null
         minVersionCombo = null
     }
 
-    private fun updateLabels(path: String) {
-        val detected = service.detectVersion(path)
+    /**
+     * Looks for an installation in [path] and shows the result. This starts `ISCC.exe` and may access a slow drive, so
+     * it runs in the background; the version list is locked meanwhile.
+     */
+    private fun detect(path: String) {
+        val id = ++detectionId
+        if (path.isEmpty()) {
+            show(Detection(version = null, compilerMissing = false))
+            return
+        }
+
+        minVersionCombo?.isEnabled = false
+        val settings = service
+        val application = ApplicationManager.getApplication()
+        application.executeOnPooledThread {
+            val detection = Detection(settings.detectVersion(path), !File(path, "ISCC.exe").exists())
+            // The settings dialog is modal; only Swing components are touched, so any modality state will do.
+            application.invokeLater(
+                { if (id == detectionId && pathField != null) show(detection) },
+                ModalityState.any()
+            )
+        }
+    }
+
+    /** Shows [detection] in the labels and adapts the version list to it. */
+    private fun show(detection: Detection) {
+        val detected = detection.version
         versionLabel?.text = detected ?: "–"
 
         val detectedMajor = extractMajorFromDetected(detected)
@@ -205,20 +250,14 @@ class IsSettingsConfigurable : SearchableConfigurable {
                     else latestForMajor(detectedMajor)
             }
             // If items didn't change (same major), leave the current selection untouched
+            pendingVersion?.takeIf { it in newVersions }?.let { combo.selectedItem = it }
+            combo.isEnabled = true
         }
+        pendingVersion = null
 
-        val dir = java.io.File(path)
-        val missing = buildList {
-            if (path.isNotBlank() && !dir.resolve("ISCC.exe").exists()) add("ISCC.exe")
-        }
         validationLabel?.apply {
-            if (missing.isEmpty()) {
-                text = ""
-                isVisible = false
-            } else {
-                text = "<html><font color='red'>Missing: ${missing.joinToString(", ")}</font></html>"
-                isVisible = true
-            }
+            text = if (detection.compilerMissing) "<html><font color='red'>Missing: ISCC.exe</font></html>" else ""
+            isVisible = detection.compilerMissing
         }
     }
 }

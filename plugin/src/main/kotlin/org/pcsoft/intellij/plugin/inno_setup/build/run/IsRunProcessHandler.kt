@@ -117,16 +117,20 @@ class IsRunProcessHandler(
         }
         val hasArtifact = IsScriptRunnerLogic.findSetupExe(outputDir) != null
         printOut("Building ${scriptFile.name} (see the Build tool window for details)…\n")
-        if (compilerService.compileScriptForRun(scriptVFile, outputArg, hasArtifact, buildConfig = buildConfig)
-            != TaskRunnerResults.SUCCESS
-        ) {
+        // Stays 0 when the build is up to date; the existing installer is launched then.
+        var compileStart = 0L
+        val result = compilerService.compileScriptForRun(
+            scriptVFile, outputArg, hasArtifact, buildConfig = buildConfig,
+            onCompile = { compileStart = System.currentTimeMillis() }
+        )
+        if (result != TaskRunnerResults.SUCCESS) {
             printErr("Build failed — aborting run.\n")
             notifyProcessTerminated(1)
             return
         }
 
         // ── Stage 2: launch installer ─────────────────────────────────────────
-        val exeFile: File? = IsScriptRunnerLogic.findSetupExe(outputDir)
+        val exeFile: File? = IsScriptRunnerLogic.findSetupExe(outputDir, notBefore = compileStart)
 
         if (exeFile == null) {
             printErr("Setup executable not found in output directory: ${outputDir.path}\n")

@@ -18,7 +18,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expres
 /**
  * Statically evaluates an [IsPreprocessorExprNode] tree to an [IsPreprocessorExprValue] (integer or string),
  * or `null` when the value cannot be determined (function calls, `{…}` constants, unresolved references,
- * version-style numbers, division by zero, type-mismatched operands).
+ * version-style numbers, division by zero, type-mismatched operands, strings longer than [MAX_STRING_LENGTH]).
  *
  * Literal text is read from [text] because the AST nodes only carry spans. References are resolved through
  * [referenceValue] and function-like macro calls through [callValue] (it receives the evaluated argument
@@ -35,7 +35,7 @@ class IsPreprocessorExprEvaluator(
     /** Evaluates [node], or returns `null` when it has no statically computable value. */
     fun evaluate(node: IsPreprocessorExprNode): IsPreprocessorExprValue? = when (node) {
         is IsPreprocessorExprIntLiteral -> literal(node).toLongOrNull()?.let { IntValue(it) }
-        is IsPreprocessorExprStrLiteral -> StrValue(unquote(literal(node)))
+        is IsPreprocessorExprStrLiteral -> string(unquote(literal(node)))
         is IsPreprocessorExprReference -> referenceValue(node.name)
         is IsPreprocessorExprIndex -> (evaluate(node.index) as? IntValue)?.let {
             arrayElementValue(
@@ -53,6 +53,10 @@ class IsPreprocessorExprEvaluator(
         is IsPreprocessorExprEmpty,
         is IsPreprocessorExprErrorNode -> null
     }
+
+    /** The string [value], or `null` when it is too long to be worth computing with. */
+    private fun string(value: String): IsPreprocessorExprValue? =
+        if (value.length <= MAX_STRING_LENGTH) StrValue(value) else null
 
     private fun literal(node: IsPreprocessorExprNode): String = text.substring(node.span.start, node.span.end)
 
@@ -86,7 +90,9 @@ class IsPreprocessorExprEvaluator(
 
         // String concatenation: `+` between two strings.
         if (op == IsPreprocessorExprBinaryOperator.PLUS && (left is StrValue || right is StrValue)) {
-            return if (left is StrValue && right is StrValue) StrValue(left.value + right.value) else null
+            if (left !is StrValue || right !is StrValue) return null
+            return if (left.value.length + right.value.length <= MAX_STRING_LENGTH) StrValue(left.value + right.value)
+            else null
         }
 
         // Comparisons between two strings: ISPP compares them case-insensitively (see ISPP help, "Expressions").
@@ -133,4 +139,9 @@ class IsPreprocessorExprEvaluator(
     }
 
     private fun bool(b: Boolean) = IntValue(if (b) 1L else 0L)
+
+    companion object {
+        /** Longest string that is computed; anything longer counts as not computable. */
+        const val MAX_STRING_LENGTH: Int = 65_536
+    }
 }

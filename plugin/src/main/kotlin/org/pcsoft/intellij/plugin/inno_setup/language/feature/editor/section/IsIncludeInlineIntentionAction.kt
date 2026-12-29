@@ -19,6 +19,7 @@ import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
@@ -58,7 +59,8 @@ class IsIncludeInlineIntentionAction : IntentionAction {
 
     /**
      * Replaces the whole `#include` line with the included file's text and, after asking the user
-     * (default: no), optionally deletes the now-inlined include file.
+     * (default: no), optionally deletes the now-inlined include file. A file outside the project is never offered
+     * for deletion: an `#include` can point anywhere, and other projects may use the file.
      *
      * The confirmation dialog is shown outside the write action; the document edit and the optional file
      * deletion run inside a single [WriteCommandAction].
@@ -70,9 +72,9 @@ class IsIncludeInlineIntentionAction : IntentionAction {
         val content = VfsUtilCore.loadText(target).removeSuffix("\n").removeSuffix("\r")
 
         // Ask whether to delete the now-inlined include file; the default (focused) choice is "No".
-        val deleteOriginal = Messages.showDialog(
+        val deleteOriginal = ProjectFileIndex.getInstance(project).isInContent(target) && Messages.showDialog(
             project,
-            PluginBundle.message("intention.iss.include.inline.delete.message", target.name),
+            PluginBundle.message("intention.iss.include.inline.delete.message", target.presentableUrl),
             PluginBundle.message("intention.iss.include.inline.delete.title"),
             arrayOf(Messages.getYesButton(), Messages.getNoButton()),
             /* defaultOptionIndex = */ 1,

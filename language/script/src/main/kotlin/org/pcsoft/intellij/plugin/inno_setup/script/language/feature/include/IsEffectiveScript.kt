@@ -23,6 +23,7 @@ import com.intellij.psi.SmartPsiElementPointer
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludePaths
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.EFFECTIVE_SCRIPT_MARKER
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.EFFECTIVE_SCRIPT_ORIGIN
@@ -44,7 +45,8 @@ import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.sect
  * **Only `#include` is resolved.** No other ISPP directive is evaluated or expanded — `#define`, `#if`,
  * `#emit`, `#sub`, … are copied through verbatim. The effective file is purely the result of inlining
  * included file text; the preprocessor is not otherwise executed. Expression-based includes
- * (`#include MyVar`), angle-bracket / bare forms, missing files and include cycles are left untouched.
+ * (`#include MyVar`), angle-bracket / bare forms, missing files, include cycles and everything beyond the
+ * [IsIncludeLimits] are left untouched.
  *
  * The result is cached and recomputed whenever any PSI in the project changes. The original PSI is never
  * mutated. Reusable for validation, navigation and future tooling.
@@ -80,7 +82,10 @@ private fun buildOrReuseEffective(host: IsScriptFile): IsScriptFile {
     host.getUserData(EFFECTIVE_SCRIPT_INSTANCE)?.let { if (it.first == stamp) return it.second }
 
     val visited = hashSetOf(host.virtualFile?.path ?: host.name)
-    val merged = mergeIncludes(host.project, host.virtualFile?.parent, host.text, visited)
+    val hostText = host.text
+    val merged = mergeIncludes(
+        host.project, host.virtualFile?.parent, hostText, visited, IsIncludeBudget(hostText.length)
+    )
     val unified = mergeSameNamedSections(host.project, merged)
     val effective = PsiFileFactory.getInstance(host.project)
         .createFileFromText("effective_${host.name}", IsScriptLanguage, unified) as IsScriptFile
@@ -125,8 +130,15 @@ data class IsEffectiveSegment(
 /**
  * The effective, fully `#include`-resolved text of a script **without** same-named section merging (so output
  * offsets map 1:1 onto the source slices) plus a [segments] source-map attributing every offset to its origin.
+ *
+ * [limitedIncludes] holds the host `#include` directives that are not fully inlined because of the
+ * [IsIncludeLimits]. While it is not empty, [file] is incomplete.
  */
-class IsAttributedEffectiveScript(val file: IsScriptFile, val segments: List<IsEffectiveSegment>) {
+class IsAttributedEffectiveScript(
+    val file: IsScriptFile,
+    val segments: List<IsEffectiveSegment>,
+    val limitedIncludes: List<SmartPsiElementPointer<IsPreprocessorDirective>> = emptyList(),
+) {
     /** The topmost host `#include` directive that produced the text at [offset], or `null` for host text. */
     fun originAt(offset: Int): SmartPsiElementPointer<IsPreprocessorDirective>? =
         segments.firstOrNull { offset >= it.range.startOffset && offset < it.range.endOffset }?.origin
@@ -176,6 +188,8 @@ private fun buildAttributedEffectiveScript(host: IsScriptFile): IsAttributedEffe
         .filter { (d, _) -> (d as? IsPreprocessorDirectiveEx)?.isInclude() == true }
 
     val visited = hashSetOf(host.virtualFile?.path ?: host.name)
+    val budget = IsIncludeBudget(hostText.length)
+    val limitedIncludes = mutableListOf<SmartPsiElementPointer<IsPreprocessorDirective>>()
     val segments = mutableListOf<IsEffectiveSegment>()
     val sb = StringBuilder()
 
@@ -195,19 +209,12 @@ private fun buildAttributedEffectiveScript(host: IsScriptFile): IsAttributedEffe
         val origin = directive?.let { pointerManager.createSmartPsiElementPointer(it) }
 
         val target = baseDir?.let { IsIncludePaths.resolve(host.project, it, match.groupValues[1]) }
-        val expanded = when {
-            target == null -> match.value                                   // unresolvable → keep verbatim
-            !visited.add(target.path) -> match.value                        // cycle → keep verbatim
-            else -> {
-                val content = runCatching { VfsUtilCore.loadText(target) }.getOrNull()
-                if (content == null) match.value
-                else try {
-                    mergeIncludes(host.project, target.parent, content, visited)
-                } finally {
-                    visited.remove(target.path)
-                }
-            }
-        }
+        budget.exceeded = false
+        // An unresolvable include stays verbatim.
+        val expanded =
+            if (target == null) match.value
+            else expandInclude(host.project, target, match.value, visited, budget)
+        if (budget.exceeded && origin != null) limitedIncludes += origin
         append(expanded, origin, match.range.first)
         lastEnd = match.range.last + 1
     }
@@ -217,7 +224,7 @@ private fun buildAttributedEffectiveScript(host: IsScriptFile): IsAttributedEffe
         .createFileFromText("attributed_${host.name}", IsScriptLanguage, sb.toString()) as IsScriptFile
     effective.putUserData(EFFECTIVE_SCRIPT_MARKER, true)
     host.virtualFile?.let { effective.putUserData(EFFECTIVE_SCRIPT_ORIGIN, it) }
-    return IsAttributedEffectiveScript(effective, segments)
+    return IsAttributedEffectiveScript(effective, segments, limitedIncludes)
 }
 
 /**
@@ -291,6 +298,55 @@ private val LITERAL_INCLUDE =
     Regex("""(?m)^[ \t]*#[ \t]*include[ \t]+"([^"\r\n]+)"[ \t]*\r?$""", RegexOption.IGNORE_CASE)
 
 /**
+ * What may still be inlined into one script, which itself has [hostLength] characters. Shared by all includes of that
+ * script, so the [IsIncludeLimits] apply to the merged text as a whole.
+ */
+private class IsIncludeBudget(hostLength: Int) {
+
+    private var remainingSize = IsIncludeLimits.MAX_SIZE - hostLength
+    private var remainingIncludes = IsIncludeLimits.MAX_INCLUDES
+
+    /** Set as soon as an include is refused; the caller resets it to watch a single include. */
+    var exceeded = false
+
+    /**
+     * Reads [target], which is nested [depth] levels deep. `null` when the file cannot be read or a limit is reached;
+     * in the latter case the file is not even opened.
+     */
+    fun load(target: VirtualFile, depth: Int): String? {
+        if (depth > IsIncludeLimits.MAX_DEPTH || remainingIncludes <= 0 || target.length > remainingSize) {
+            exceeded = true
+            return null
+        }
+        val content = runCatching { VfsUtilCore.loadText(target) }.getOrNull() ?: return null
+        remainingIncludes--
+        remainingSize -= content.length
+        return content
+    }
+}
+
+/**
+ * The recursively merged text of the include [target], or the `#include` line [original] itself when the file is
+ * already being inlined (a cycle), cannot be read or does not fit into [budget].
+ */
+private fun expandInclude(
+    project: Project,
+    target: VirtualFile,
+    original: String,
+    visited: MutableSet<String>,
+    budget: IsIncludeBudget,
+): String {
+    if (!visited.add(target.path)) return original
+    return try {
+        // The host file is part of `visited` but does not count as a level.
+        val content = budget.load(target, depth = visited.size - 1) ?: return original
+        mergeIncludes(project, target.parent, content, visited, budget)
+    } finally {
+        visited.remove(target.path)
+    }
+}
+
+/**
  * Replaces each literal `#include` line in [text] with the recursively merged text of its target. [visited]
  * holds the canonical paths already inlined on the current path, guarding against cycles and double inclusion.
  */
@@ -298,17 +354,12 @@ private fun mergeIncludes(
     project: Project,
     baseDir: VirtualFile?,
     text: String,
-    visited: MutableSet<String>
+    visited: MutableSet<String>,
+    budget: IsIncludeBudget,
 ): String {
     if (baseDir == null) return text
     return LITERAL_INCLUDE.replace(text) { match ->
         val target = IsIncludePaths.resolve(project, baseDir, match.groupValues[1]) ?: return@replace match.value
-        if (!visited.add(target.path)) return@replace match.value
-        val content = runCatching { VfsUtilCore.loadText(target) }.getOrNull() ?: return@replace match.value
-        try {
-            mergeIncludes(project, target.parent, content, visited)
-        } finally {
-            visited.remove(target.path)
-        }
+        expandInclude(project, target, match.value, visited, budget)
     }
 }

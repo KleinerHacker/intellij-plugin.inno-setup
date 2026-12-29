@@ -272,4 +272,15 @@ class IsPreprocessorBranchAnalysisTest : IsTimedBasePlatformTestCase() {
         setTrusted(true)
         assertEquals(listOf(IsBranchState.INACTIVE), IsPreprocessorBranchAnalysis.analyze(file).states.values.toList())
     }
+
+    // ── limits ─────────────────────────────────────────────────────────────────
+
+    /**
+     * A value that grows beyond the limits is unknown, not wrong: a condition on it stays undecidable, and neither
+     * branch may be greyed out.
+     */
+    fun testConditionOnTooLongValueIsUndecidable() {
+        val defines = (1..40).joinToString("") { "#define A$it A${it - 1} + A${it - 1}\n" }
+        assertStates("#define A0 \"x\"\n$defines#if A40 == \"x\"\n#endif\n", IsBranchState.UNKNOWN)
+    }
 }

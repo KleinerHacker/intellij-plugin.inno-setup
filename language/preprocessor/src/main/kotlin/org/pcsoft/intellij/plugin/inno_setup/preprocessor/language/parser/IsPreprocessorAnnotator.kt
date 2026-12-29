@@ -24,6 +24,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.TokenType
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsAnnotationSink
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludeLimits
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludePaths
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.PlatformAnnotationSink
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.reference.IsPreprocessorExpressionReference
@@ -795,6 +796,16 @@ class IsPreprocessorAnnotator : Annotator {
             holder.newAnnotation(HighlightSeverity.ERROR, "Included file not found: '$path'")
                 .range(pathRange)
                 .textAttributes(IsPreprocessorAnnotatorHighlighting.UNKNOWN_REFERENCE)
+                .create()
+            return
+        }
+
+        if (IsIncludeLimits.isTooLarge(target)) {
+            holder.newAnnotation(
+                HighlightSeverity.WEAK_WARNING,
+                PluginBundle.message("annotation.include.too_large", IsIncludeLimits.MAX_SIZE_MB)
+            )
+                .range(pathRange)
                 .create()
             return
         }

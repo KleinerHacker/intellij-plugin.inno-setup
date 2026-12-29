@@ -142,4 +142,58 @@ class IsPreprocessorExprEvaluatorTest {
         )
         assertNull(r.evaluate("f(Unknown)", 1))
     }
+
+    // ── limits ────────────────────────────────────────────────────────────────
+
+    /**
+     * A string may grow up to the limit by concatenation; one character more and the expression has no value. The
+     * limit applies to a single literal as well.
+     */
+    @Test
+    fun `strings beyond the limit are not computable`() {
+        val longest = "x".repeat(IsPreprocessorExprEvaluator.MAX_STRING_LENGTH)
+        assertEquals(StrValue(longest), eval("\"${longest.dropLast(1)}\" + \"x\""))
+        assertNull(eval("\"$longest\" + \"x\""))
+        assertNull(eval("\"${longest}x\""))
+    }
+
+    /**
+     * Each `#define` doubles the string of the previous one, so 60 short lines describe a string of 2^60 characters.
+     * The evaluation must give up instead of running out of memory, while the first links still have their value.
+     */
+    @Test(timeout = 30_000)
+    fun `doubling strings end without a value`() {
+        val r = IsPreprocessorExprValueResolver(doublingDefines("\"x\"", 60))
+        assertEquals(StrValue("xxxx"), r.valueOfReference("A2", beforeOrder = 100))
+        assertNull(r.valueOfReference("A60", beforeOrder = 100))
+    }
+
+    /**
+     * With numbers the values stay small but the number of references doubles with every line. The evaluation must
+     * stop after the maximum number of steps, and the resolver must stay usable for other expressions afterwards.
+     */
+    @Test(timeout = 30_000)
+    fun `doubling references end without a value`() {
+        val r = IsPreprocessorExprValueResolver(doublingDefines("1", 60))
+        assertNull(r.valueOfReference("A60", beforeOrder = 100))
+        assertEquals(IntValue(8), r.valueOfReference("A3", beforeOrder = 100))
+    }
+
+    /** A chain of `#define`s that is longer than the accepted depth has no value instead of overflowing the stack. */
+    @Test(timeout = 30_000)
+    fun `very long reference chain ends without a value`() {
+        val length = 50_000
+        val defines = (0..length).map {
+            IsPreprocessorExprDefineInfo("A$it", if (it == 0) "1" else "A${it - 1}", it)
+        }
+        val r = IsPreprocessorExprValueResolver(defines)
+        assertNull(r.valueOfReference("A$length", beforeOrder = length + 1))
+        assertEquals(IntValue(1), r.valueOfReference("A100", beforeOrder = length + 1))
+    }
+
+    /** `#define A0 [start]`, followed by [count] lines of the form `#define A2 A1 + A1`. */
+    private fun doublingDefines(start: String, count: Int): List<IsPreprocessorExprDefineInfo> =
+        (0..count).map {
+            IsPreprocessorExprDefineInfo("A$it", if (it == 0) start else "A${it - 1} + A${it - 1}", it)
+        }
 }

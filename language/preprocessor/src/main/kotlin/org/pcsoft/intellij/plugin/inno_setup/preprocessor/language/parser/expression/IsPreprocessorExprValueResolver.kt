@@ -19,7 +19,8 @@ package org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expre
  *
  * Mirrors [IsPreprocessorExprTypeResolver]: a reference/call only resolves to a `#define`/macro declared
  * *before* the referencing line (declaration order), and the `visiting`/`visitingMacros` guards break
- * residual cycles by yielding `null` (value not computable).
+ * residual cycles by yielding `null` (value not computable). An expression that exceeds the
+ * [IsPreprocessorExprBudget] has no computable value either.
  *
  * @param defines all simple (non function-like) `#define`s of the file.
  * @param functionMacros all function-like macros of the file.
@@ -36,10 +37,13 @@ class IsPreprocessorExprValueResolver(
     private val visiting = HashSet<String>()
     private val visitingMacros = HashSet<String>()
     private val visitingElements = HashSet<String>()
+    private val budget = IsPreprocessorExprBudget()
 
     /** Value of [expression] evaluated as if it appeared on a line at position [order]. */
     fun evaluate(expression: String, order: Int): IsPreprocessorExprValue? =
-        evaluatorFor(expression, order).evaluate(IsPreprocessorExprParser.parse(expression).ast)
+        budget.step(null) {
+            evaluatorFor(expression, order).evaluate(IsPreprocessorExprParser.parse(expression).ast)
+        }
 
     /** Value of the identifier [name] referenced from a line at [beforeOrder], or `null` when not computable. */
     fun valueOfReference(name: String, beforeOrder: Int): IsPreprocessorExprValue? {
@@ -110,8 +114,10 @@ class IsPreprocessorExprValueResolver(
 
         visitingMacros += key
         return try {
-            evaluatorFor(macro.body, macro.order, boundParams = bound)
-                .evaluate(IsPreprocessorExprParser.parse(macro.body).ast)
+            budget.step(null) {
+                evaluatorFor(macro.body, macro.order, boundParams = bound)
+                    .evaluate(IsPreprocessorExprParser.parse(macro.body).ast)
+            }
         } finally {
             visitingMacros -= key
         }
