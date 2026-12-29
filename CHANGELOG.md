@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### Security
+
+- **No building or running in projects you do not trust.** A script can start arbitrary programs while it is compiled.
+  In a project opened in Safe Mode, the plugin therefore no longer starts the Inno Setup compiler or an installer; the
+  build and run entries are disabled and say why. Trust the project to use them.
+- **Network paths are not opened in projects you do not trust.** Opening a script that refers to `\\server\share\…` made
+  Windows contact that server. In Safe Mode such paths are now marked as "not checked", and an `#ifexist` on them stays
+  undecided. The share the project itself is located on and mapped network drives keep working.
+- **Environment variables are not sent to network shares.** While checking file paths, the editor no longer inserts
+  environment variables or directory constants into a path on a foreign network share, not even in a trusted project.
+
 ### Fixed
 
 - **Plugin did not load.** The IDE refused to load the plugin with "Cannot resolve

@@ -29,6 +29,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.EFFECT
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.isppDirectivesWithHostOffset
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirectiveEx
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptLanguage
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.nameText
@@ -50,8 +51,20 @@ import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.sect
  */
 fun IsScriptFile.toEffectiveScript(): IsScriptFile =
     CachedValuesManager.getCachedValue(this) {
-        CachedValueProvider.Result.create(buildOrReuseEffective(this), PsiModificationTracker.MODIFICATION_COUNT)
+        CachedValueProvider.Result.create(
+            buildOrReuseEffective(this),
+            PsiModificationTracker.MODIFICATION_COUNT,
+            IsProjectTrustService.getInstance(project),
+        )
     }
+
+/**
+ * Identifies the state the `#include`s of [project] were resolved in: the PSI modification count combined with the
+ * trust state, because the latter decides whether includes on a foreign network share are read.
+ */
+private fun includeStamp(project: Project): Long =
+    PsiModificationTracker.getInstance(project).modificationCount * 2 +
+            IsProjectTrustService.getInstance(project).modificationCount
 
 /** Per-modification-count memo of the merged effective file, so recomputation returns the same instance. */
 private val EFFECTIVE_SCRIPT_INSTANCE: Key<Pair<Long, IsScriptFile>> = Key.create("inno.effectiveScript.instance")
@@ -63,11 +76,11 @@ private val EFFECTIVE_SCRIPT_INSTANCE: Key<Pair<Long, IsScriptFile>> = Key.creat
  * memoizing per modification count keeps repeated computations stable.
  */
 private fun buildOrReuseEffective(host: IsScriptFile): IsScriptFile {
-    val stamp = PsiModificationTracker.getInstance(host.project).modificationCount
+    val stamp = includeStamp(host.project)
     host.getUserData(EFFECTIVE_SCRIPT_INSTANCE)?.let { if (it.first == stamp) return it.second }
 
     val visited = hashSetOf(host.virtualFile?.path ?: host.name)
-    val merged = mergeIncludes(host.virtualFile?.parent, host.text, visited)
+    val merged = mergeIncludes(host.project, host.virtualFile?.parent, host.text, visited)
     val unified = mergeSameNamedSections(host.project, merged)
     val effective = PsiFileFactory.getInstance(host.project)
         .createFileFromText("effective_${host.name}", IsScriptLanguage, unified) as IsScriptFile
@@ -127,7 +140,11 @@ class IsAttributedEffectiveScript(val file: IsScriptFile, val segments: List<IsE
  */
 fun IsScriptFile.toAttributedEffectiveScript(): IsAttributedEffectiveScript? =
     CachedValuesManager.getCachedValue(this) {
-        CachedValueProvider.Result.create(buildOrReuseAttributed(this), PsiModificationTracker.MODIFICATION_COUNT)
+        CachedValueProvider.Result.create(
+            buildOrReuseAttributed(this),
+            PsiModificationTracker.MODIFICATION_COUNT,
+            IsProjectTrustService.getInstance(project),
+        )
     }
 
 /** Per-modification-count memo of the attributed effective script (see [buildOrReuseEffective] for why). */
@@ -140,7 +157,7 @@ private val ATTRIBUTED_EFFECTIVE_INSTANCE: Key<Pair<Long, IsAttributedEffectiveS
  * parsed PSI file, which would otherwise differ between two computations).
  */
 private fun buildOrReuseAttributed(host: IsScriptFile): IsAttributedEffectiveScript? {
-    val stamp = PsiModificationTracker.getInstance(host.project).modificationCount
+    val stamp = includeStamp(host.project)
     host.getUserData(ATTRIBUTED_EFFECTIVE_INSTANCE)?.let { if (it.first == stamp) return it.second }
     val built = buildAttributedEffectiveScript(host)
     host.putUserData(ATTRIBUTED_EFFECTIVE_INSTANCE, stamp to built)
@@ -177,7 +194,7 @@ private fun buildAttributedEffectiveScript(host: IsScriptFile): IsAttributedEffe
         val directive = includeAnchors.firstOrNull { it.second in match.range }?.first
         val origin = directive?.let { pointerManager.createSmartPsiElementPointer(it) }
 
-        val target = baseDir?.let { IsIncludePaths.resolve(it, match.groupValues[1]) }
+        val target = baseDir?.let { IsIncludePaths.resolve(host.project, it, match.groupValues[1]) }
         val expanded = when {
             target == null -> match.value                                   // unresolvable → keep verbatim
             !visited.add(target.path) -> match.value                        // cycle → keep verbatim
@@ -185,7 +202,7 @@ private fun buildAttributedEffectiveScript(host: IsScriptFile): IsAttributedEffe
                 val content = runCatching { VfsUtilCore.loadText(target) }.getOrNull()
                 if (content == null) match.value
                 else try {
-                    mergeIncludes(target.parent, content, visited)
+                    mergeIncludes(host.project, target.parent, content, visited)
                 } finally {
                     visited.remove(target.path)
                 }
@@ -277,14 +294,19 @@ private val LITERAL_INCLUDE =
  * Replaces each literal `#include` line in [text] with the recursively merged text of its target. [visited]
  * holds the canonical paths already inlined on the current path, guarding against cycles and double inclusion.
  */
-private fun mergeIncludes(baseDir: VirtualFile?, text: String, visited: MutableSet<String>): String {
+private fun mergeIncludes(
+    project: Project,
+    baseDir: VirtualFile?,
+    text: String,
+    visited: MutableSet<String>
+): String {
     if (baseDir == null) return text
     return LITERAL_INCLUDE.replace(text) { match ->
-        val target = IsIncludePaths.resolve(baseDir, match.groupValues[1]) ?: return@replace match.value
+        val target = IsIncludePaths.resolve(project, baseDir, match.groupValues[1]) ?: return@replace match.value
         if (!visited.add(target.path)) return@replace match.value
         val content = runCatching { VfsUtilCore.loadText(target) }.getOrNull() ?: return@replace match.value
         try {
-            mergeIncludes(target.parent, content, visited)
+            mergeIncludes(project, target.parent, content, visited)
         } finally {
             visited.remove(target.path)
         }

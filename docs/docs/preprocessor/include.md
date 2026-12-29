@@ -51,6 +51,11 @@ are flagged as errors. Problems detected **inside** an included file (unknown di
 constants) are surfaced on the `#include` line of the including script, and required-section checks account
 for content contributed by includes.
 
+In a project that is not trusted (**Safe Mode**) a path on a network share (`\\server\share\…`) is not looked up, because
+that alone would contact the server. The line is marked as *not checked* instead of *not found*. Paths on the share the
+project itself is located on, and mapped network drives, are always resolved. Once you trust the project, all network
+paths work as usual.
+
 ---
 
 See the official

@@ -19,6 +19,7 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsIncludePaths
 import java.io.File
 
 /**
@@ -51,14 +52,18 @@ class IsScriptCollector(private val project: Project) {
      */
     fun isIncludedByOther(file: VirtualFile): Boolean = norm(file.path) in includedPaths()
 
-    /** Canonical paths of every `.iss` referenced by a `#include` anywhere in the project. */
+    /**
+     * Canonical paths of every `.iss` referenced by a `#include` anywhere in the project. Network paths the plugin
+     * must not access are left out, because canonicalising them would already contact the server.
+     */
     private fun includedPaths(): Set<String> {
         val result = HashSet<String>()
         for (script in allScripts()) {
-            val baseDir = script.parent?.path ?: continue
+            val baseDir = script.parent ?: continue
             val text = runCatching { VfsUtilCore.loadText(script) }.getOrNull() ?: continue
             for (raw in parseIncludes(text)) {
-                resolveInclude(baseDir, raw).let { result.add(it) }
+                if (IsIncludePaths.isBlocked(project, baseDir, raw)) continue
+                result.add(resolveInclude(baseDir.path, raw))
             }
         }
         return result

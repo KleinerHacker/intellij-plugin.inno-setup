@@ -863,11 +863,19 @@ abstract class IsPreprocessorDirectiveMixinImpl(node: ASTNode) : ASTWrapperPsiEl
      * expression to a string.
      */
     override fun resolveRelativeFile(path: String): com.intellij.openapi.vfs.VirtualFile? {
-        val injMgr = InjectedLanguageManager.getInstance(project)
-        val hostFile = injMgr.getTopLevelFile(containingFile)
-        val baseDir = hostFile?.virtualFile?.parent ?: return null
-        return IsIncludePaths.resolve(baseDir, path)
+        val baseDir = hostDirectory() ?: return null
+        return IsIncludePaths.resolve(project, baseDir, path)
     }
+
+    /** Whether [resolveRelativeFile] refuses to look up [path] because the project is not trusted. */
+    override fun isBlockedPath(path: String): Boolean {
+        val baseDir = hostDirectory() ?: return false
+        return IsIncludePaths.isBlocked(project, baseDir, path)
+    }
+
+    /** The directory of the host script this directive is written in. */
+    private fun hostDirectory(): com.intellij.openapi.vfs.VirtualFile? =
+        InjectedLanguageManager.getInstance(project).getTopLevelFile(containingFile)?.virtualFile?.parent
 
     // ── PsiNameIdentifierOwner ────────────────────────────────────────────────
 

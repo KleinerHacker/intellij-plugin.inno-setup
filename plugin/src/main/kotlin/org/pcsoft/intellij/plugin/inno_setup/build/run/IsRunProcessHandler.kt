@@ -25,6 +25,8 @@ import com.intellij.task.TaskRunnerResults
 import org.pcsoft.intellij.plugin.inno_setup.build.IsBuildOutputMode
 import org.pcsoft.intellij.plugin.inno_setup.build.IsBuildOutputResolver
 import org.pcsoft.intellij.plugin.inno_setup.build.IsCompilerService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.settings.IsBuildSettingsService
 import java.io.File
 import java.io.OutputStream
@@ -35,6 +37,8 @@ import java.util.*
  * 1. Hand off to the build ([IsCompilerService]), which decides whether a recompile is needed and
  *    streams its output into the Build tool window.
  * 2. Launch the generated installer (or uninstaller).
+ *
+ * Neither stage runs while the project is not trusted.
  *
  * Stage 2 output is forwarded to the attached [com.intellij.execution.ui.ConsoleView].
  */
@@ -61,6 +65,12 @@ class IsRunProcessHandler(
     override fun getProcessInput(): OutputStream? = null
 
     private fun runPipeline() {
+        if (!IsProjectTrustService.getInstance(project).isTrusted()) {
+            printErr(PluginBundle.message("build.untrusted") + "\n")
+            notifyProcessTerminated(1)
+            return
+        }
+
         val compilerService = project.service<IsCompilerService>()
         if (compilerService.isccExecutable() == null) {
             printErr("Inno Setup is not configured. Set ISCC.exe path in Settings | Build | Inno Setup.\n")

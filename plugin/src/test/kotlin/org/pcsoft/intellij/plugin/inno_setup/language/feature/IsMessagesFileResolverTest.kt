@@ -270,4 +270,76 @@ class IsMessagesFileResolverTest : IsTimedTestCase() {
         // Without scriptDir, relative path is unresolvable
         assertEquals(IsResolveResult.Unresolvable, result)
     }
+
+    // ── network paths ─────────────────────────────────────────────────────────
+
+    /** A foreign share is refused before any file access as long as the project is not trusted. */
+    fun testResolveForeignNetworkPathIsBlockedWithoutTrust() {
+        val result = IsMessagesFileResolver.resolveMessagesFile(
+            expandedValue = "\\\\localhost\\no-such-share\\a.isl",
+            scriptDir = File("/project"),
+            installPath = null,
+            trusted = false
+        )
+        assertEquals(IsResolveResult.Blocked, result)
+    }
+
+    /** In a trusted project the same path is looked up like any other. */
+    fun testResolveForeignNetworkPathIsLookedUpWithTrust() {
+        val result = IsMessagesFileResolver.resolveMessagesFile(
+            expandedValue = "//localhost/no-such-share/a.isl",
+            scriptDir = null,
+            installPath = null,
+            trusted = true
+        )
+        assertTrue(result is IsResolveResult.Missing)
+    }
+
+    /** `compiler:` refers to the installation directory chosen by the user and never leaves it. */
+    fun testResolveCompilerPrefixIsNeverBlocked() {
+        val result = IsMessagesFileResolver.resolveMessagesFile(
+            expandedValue = "compiler:\\\\localhost\\no-such-share\\a.isl",
+            scriptDir = null,
+            installPath = System.getProperty("java.io.tmpdir"),
+            trusted = false
+        )
+        assertTrue(result is IsResolveResult.Missing)
+    }
+
+    /**
+     * Environment variables and directory constants must never be sent to a server chosen by the script. This is
+     * independent of the trust state, which the expansion does not even know.
+     */
+    fun testExpandPathNeverPutsLocalDataIntoForeignNetworkPath() {
+        for (local in listOf("{%PATH}", "{%GIBTSNICHT_XYZ123|x}", "{tmp}", "{src}", "{#SourcePath}")) {
+            val result = IsMessagesFileResolver.expandPath("\\\\evil\\share\\$local\\a.isl", emptyList(), File("/project"))
+            assertNull("$local must not be inserted", result)
+        }
+    }
+
+    /** A `#define` is content of the script itself, so nothing is disclosed by inserting it. */
+    fun testExpandPathInsertsDefinesIntoNetworkPath() {
+        val result = IsMessagesFileResolver.expandPath(
+            "\\\\server\\share\\{#Lang}.isl", listOf("Lang" to "German"), File("/project")
+        )
+        assertEquals("\\\\server\\share\\German.isl", result)
+    }
+
+    /** Local paths keep being expanded with environment variables and constants. */
+    fun testExpandPathInsertsLocalDataIntoLocalPath() {
+        val result = IsMessagesFileResolver.expandPath("C:\\{%GIBTSNICHT_XYZ123|x}\\a.isl", emptyList(), null)
+        assertEquals("C:\\x\\a.isl", result)
+    }
+
+    /** For a project on a share `{src}` expands to that very share, which stays accessible. */
+    fun testExpandPathKeepsSrcOnOwnShare() {
+        val scriptDir = object : File("/unused") {
+            override fun getPath(): String = "//server/share/project"
+            override fun getAbsolutePath(): String = path
+        }
+        assertEquals(
+            "//server/share/project\\a.isl",
+            IsMessagesFileResolver.expandPath("{src}\\a.isl", emptyList(), scriptDir)
+        )
+    }
 }

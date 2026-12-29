@@ -24,6 +24,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expres
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirectiveEx
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsPreprocessorService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -144,8 +145,15 @@ object IsPreprocessorBranchAnalysis {
             // The symbols seeded by seedExternalSymbols() are the part that does *not* depend on the text, so
             // IsPreprocessorSymbolTracker is listed as a second dependency: switching the build configuration
             // must flip the greyed-out branches without the file being touched.
+            //
+            // The trust state decides whether #ifexist may look at a network path, hence the third dependency.
             val dependency: Any = host.viewProvider.document ?: PsiModificationTracker.MODIFICATION_COUNT
-            CachedValueProvider.Result.create(compute(host), dependency, IsPreprocessorSymbolTracker.getInstance(host.project))
+            CachedValueProvider.Result.create(
+                compute(host),
+                dependency,
+                IsPreprocessorSymbolTracker.getInstance(host.project),
+                IsProjectTrustService.getInstance(host.project),
+            )
         }
     }
 
@@ -424,6 +432,9 @@ object IsPreprocessorBranchAnalysis {
                     ?: return undecidable(reasonFor(raw, env, subNames))
                 (value as? IsPreprocessorExprValue.StrValue)?.value
                     ?: return undecidable("the file name does not evaluate to a string")
+            }
+            if (ex.isBlockedPath(path)) {
+                return undecidable("the network path is not checked because the project is not trusted")
             }
             val exists = ex.resolveRelativeFile(path) != null
             return if (ex.isIfNexist()) !exists else exists

@@ -40,6 +40,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.quickf
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsPreprocessorService
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.types.IsPreprocessorPragmaArgument
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.types.IsPreprocessorPragmaSpec
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 
 /**
  * Annotates Inno Setup PSI elements with validation and highlighting information.
@@ -779,7 +780,17 @@ class IsPreprocessorAnnotator : Annotator {
         }
 
         val baseDir = hostFile?.virtualFile?.parent
-        val target = baseDir?.let { IsIncludePaths.resolve(it, path) }
+        if (baseDir != null && IsIncludePaths.isBlocked(directive.project, baseDir, path)) {
+            holder.newAnnotation(
+                HighlightSeverity.WEAK_WARNING,
+                PluginBundle.message("annotation.network_path.untrusted", path)
+            )
+                .range(pathRange)
+                .create()
+            return
+        }
+
+        val target = baseDir?.let { IsIncludePaths.resolve(directive.project, it, path) }
         if (target == null) {
             holder.newAnnotation(HighlightSeverity.ERROR, "Included file not found: '$path'")
                 .range(pathRange)

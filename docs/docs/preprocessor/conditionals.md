@@ -65,6 +65,9 @@ outcome is not certain, **both branches are kept lit** and the condition is mark
 and a hint naming the reason — for example *"'GetEnv' reads state that is only known while compiling"*. Nothing is ever dimmed on a
 guess.
 
+The same applies to `#ifexist` / `#ifnexist` with a path on a network share while the project is not trusted: the file is
+not looked up, so the condition stays undecided (see [`#include`](include.md#validation)).
+
 Symbols passed on the ISCC command line are taken from the **run configuration**: whatever is entered in its
 *Preprocessor symbols* field counts as defined, so a `#ifdef DEBUG` that only the build defines is still
 resolved. See [Run configuration](../run-configuration.md).

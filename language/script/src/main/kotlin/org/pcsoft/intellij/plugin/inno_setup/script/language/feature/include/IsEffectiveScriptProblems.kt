@@ -22,6 +22,7 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.inclu
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorAnnotator
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorFile
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.psi.IsPreprocessorDirective
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.IsSectionAnnotator
 import org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section.psi.IsSectionPreprocessorLine
@@ -42,7 +43,11 @@ object IsEffectiveScriptProblems {
     /** ERROR/WARNING problems introduced by `#include`s, grouped by the host directive that introduced them. */
     fun forHost(hostFile: IsScriptFile): Map<IsPreprocessorDirective, List<RecordedProblem>> =
         CachedValuesManager.getCachedValue(hostFile) {
-            CachedValueProvider.Result.create(compute(hostFile), PsiModificationTracker.MODIFICATION_COUNT)
+            CachedValueProvider.Result.create(
+                compute(hostFile),
+                PsiModificationTracker.MODIFICATION_COUNT,
+                IsProjectTrustService.getInstance(hostFile.project),
+            )
         }
 
     private fun compute(hostFile: IsScriptFile): Map<IsPreprocessorDirective, List<RecordedProblem>> {

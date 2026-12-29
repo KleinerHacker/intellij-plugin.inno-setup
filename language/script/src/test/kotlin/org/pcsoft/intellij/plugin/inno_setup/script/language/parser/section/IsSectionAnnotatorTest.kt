@@ -13,6 +13,8 @@
 package org.pcsoft.intellij.plugin.inno_setup.script.language.parser.section
 
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.testFramework.replaceService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
 import org.pcsoft.intellij.plugin.inno_setup.script.settings.IsSettingsService
 import org.pcsoft.intellij.plugin.inno_setup.script.test.IsTimedBasePlatformTestCase
@@ -1098,5 +1100,43 @@ class IsSectionAnnotatorTest : IsTimedBasePlatformTestCase() {
         assertNotNull("A PsiReference must exist on the message name in {cm:MyMsg}", ref)
         val resolved = ref?.resolve()
         assertNotNull("The {cm:MyMsg} reference must resolve to the [CustomMessages] declaration", resolved)
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    // ── network paths in untrusted projects ────────────────────────────────────
+
+    /**
+     * A language file and a source file on a foreign share are not looked up without trust. The hint shows the value
+     * as written in the script, never a resolved path.
+     */
+    fun testForeignNetworkPathsAreNotCheckedWithoutTrust() {
+        setTrusted(false)
+        val path = "//localhost/no-such-share/file"
+        val text = VALID_SETUP + "\n[Languages]\nName: english; MessagesFile: \"{#Root}/a.isl\"\n" +
+                "[Files]\nSource: \"$path.txt\"; DestDir: \"{app}\"\n"
+        val all = highlights("#define Root \"$path\"\n$text")
+
+        val hints = all.filter { it.severity == HighlightSeverity.WEAK_WARNING }
+            .mapNotNull { it.description }.filter { "not trusted" in it }
+        assertTrue("MessagesFile must be reported with its raw value: $hints", hints.any { "{#Root}/a.isl" in it })
+        assertTrue("Source must be reported: $hints", hints.any { "$path.txt" in it })
+        assertFalse("Nothing may be reported as missing", all.any { it.description?.contains("not found") == true })
+    }
+
+    /** With trust the same paths are looked up again and a missing file is reported as before. */
+    fun testForeignNetworkPathsAreCheckedWithTrust() {
+        setTrusted(true)
+        val text = VALID_SETUP +
+                "\n[Languages]\nName: english; MessagesFile: \"//localhost/no-such-share/a.isl\"\n"
+        val all = highlights(text)
+        assertTrue(all.any { it.description?.contains("ISL file not found") == true })
+        assertFalse(all.any { it.description?.contains("not trusted") == true })
     }
 }

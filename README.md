@@ -69,6 +69,7 @@ using.
 | **Inlay hints**            | Language flag icons are shown inline next to `Languages:` parameter values                                                                                                            |
 | **ISPP computed values**   | A `#define` assembled from other macros and operators shows its statically computed value as an inlay hint at the end of the line, calls to own function-like macros included; plain literals, built-in calls and other non-computable expressions stay unannotated |
 | **Build integration**      | Compile `.iss` scripts directly via a context-menu action; optionally run ISCC automatically on project build                                                                         |
+| **Safe Mode support**      | In a project that is not trusted, scripts are neither compiled nor run, and paths on foreign network shares are not accessed; environment variables are never inserted into such paths |
 | **Build configurations**   | Named sets of compile options (preprocessor symbols, output directory, extra ISCC options) stored one file each in the project's `.build` directory; selectable per run, from the gutter icon and from the context menu, and part of the rebuild decision |
 | **Language file support**  | `.isl` language files are recognised, highlighted, and validated alongside `.iss` scripts                                                                                             |
 | **ISPP support**           | Preprocessor directives (`#define`/`#undef` with scope keywords, `#include`, `#if`/`#elif`/`#else`/`#endif`, …) are parsed, highlighted, completed, validated, and reference-resolved |
@@ -255,6 +256,7 @@ locales.
 | `{#…}` in `MessagesFile` path resolution         | ✅      | Path-relevant predefined variables (`{#SourcePath}`, `{#__DIR__}`, `{#CompilerPath}`, `{#SysPath}`) are expanded; dynamic ones simply stay unresolved instead of producing a false error                      |
 | Deprecated members struck through in completion   | ✅      | Deprecated sections, attributes, flags, constants and message keys, evaluated per file type                                                                                                                   |
 | Build integration                                | ✅      | Compile `.iss` via context menu or gutter icon, optionally on project build; named build configurations in the project's `.build` directory                                                                    |
+| Safe Mode (projects that are not trusted)        | ✅      | No compiling or running, foreign network paths are marked as not checked; everything else keeps working |
 | `[Code]` Pascal intellisense                     | ❌      | See below                                                                                                                                                                                                     |
 
 ### Not implemented yet

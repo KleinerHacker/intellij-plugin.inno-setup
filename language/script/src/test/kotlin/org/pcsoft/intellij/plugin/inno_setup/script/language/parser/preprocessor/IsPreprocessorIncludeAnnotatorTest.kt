@@ -14,6 +14,8 @@ package org.pcsoft.intellij.plugin.inno_setup.script.language.parser.preprocesso
 
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.replaceService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.test.IsTimedBasePlatformTestCase
 
 /**
@@ -164,5 +166,43 @@ class IsPreprocessorIncludeAnnotatorTest : IsTimedBasePlatformTestCase() {
             "A warning introduced by the include must be collected onto the #include",
             warnings("language identifier").isNotEmpty()
         )
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    /**
+     * In an untrusted project a network include is not looked up; the user gets a hint instead of a misleading "not
+     * found" error. Both separator styles are covered.
+     */
+    fun testForeignNetworkIncludeIsNotCheckedWithoutTrust() {
+        setTrusted(false)
+        for (path in listOf("//localhost/no-such-share/a.iss", "\\\\localhost\\no-such-share\\a.iss")) {
+            myFixture.configureByText("main.iss", "#include \"$path\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+            assertTrue("$path must be reported as not checked", weakWarnings("not trusted").isNotEmpty())
+            assertTrue("$path must not be reported as missing", errors("Included file not found").isEmpty())
+        }
+    }
+
+    /** In a trusted project network includes behave like any other path, so a missing one stays an error. */
+    fun testForeignNetworkIncludeIsCheckedWithTrust() {
+        setTrusted(true)
+        open("main.iss", "#include \"//localhost/no-such-share/a.iss\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+        assertTrue(errors("Included file not found").isNotEmpty())
+        assertTrue(weakWarnings("not trusted").isEmpty())
+    }
+
+    /** Safe Mode only affects network paths: a local include keeps being resolved. */
+    fun testLocalIncludeStillResolvesWithoutTrust() {
+        setTrusted(false)
+        myFixture.addFileToProject("part.iss", "[Files]\n")
+        open("main.iss", "#include \"part.iss\"\n[Setup]\nAppName=x\nAppVersion=1\n")
+        assertTrue(errors("Included file not found").isEmpty())
+        assertTrue(weakWarnings("not trusted").isEmpty())
     }
 }

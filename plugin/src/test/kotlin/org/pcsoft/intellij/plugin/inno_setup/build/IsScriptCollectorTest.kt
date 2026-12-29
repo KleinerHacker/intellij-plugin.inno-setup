@@ -12,8 +12,9 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.build
 
+import com.intellij.testFramework.replaceService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.build.IsScriptCollector
-
 import org.pcsoft.intellij.plugin.inno_setup.test.IsTimedBasePlatformTestCase
 
 /**
@@ -46,5 +47,26 @@ class IsScriptCollectorTest : IsTimedBasePlatformTestCase() {
         val collector = IsScriptCollector(project)
         assertTrue("solo.iss" in collector.collectTopLevel().map { it.name })
         assertFalse(collector.isIncludedByOther(solo.virtualFile))
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    /**
+     * An include on a foreign share is skipped without trust, while local includes of the same script still count.
+     */
+    fun testForeignNetworkIncludeDoesNotDisturbDetectionWithoutTrust() {
+        setTrusted(false)
+        myFixture.addFileToProject("main.iss", "#include \"//localhost/no-such-share/a.iss\"\n#include \"part.iss\"\n")
+        val part = myFixture.addFileToProject("part.iss", "[Files]\n")
+
+        val collector = IsScriptCollector(project)
+        assertTrue(collector.isIncludedByOther(part.virtualFile))
+        assertEquals(listOf("main.iss"), collector.collectTopLevel().map { it.name })
     }
 }

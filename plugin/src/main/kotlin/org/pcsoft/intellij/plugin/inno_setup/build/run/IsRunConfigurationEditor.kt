@@ -26,6 +26,8 @@ import com.intellij.ui.components.ActionLink
 import com.intellij.ui.dsl.listCellRenderer.listCellRenderer
 import com.intellij.util.ui.JBUI
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsNetworkPaths
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.build.IsScriptCollector
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFile
@@ -174,7 +176,8 @@ class IsRunConfigurationEditor(private val project: Project) : SettingsEditor<Is
     private fun loadLanguages(scriptPath: String) {
         languageCombo.removeAllItems()
         languageCombo.addItem(PluginBundle.message("run.config.editor.language.default"))
-        if (scriptPath.isBlank()) {
+        val trusted = IsProjectTrustService.getInstance(project).isTrusted()
+        if (scriptPath.isBlank() || IsNetworkPaths.isBlocked(scriptPath, project.basePath, trusted)) {
             languageRow.isVisible = false
             return
         }

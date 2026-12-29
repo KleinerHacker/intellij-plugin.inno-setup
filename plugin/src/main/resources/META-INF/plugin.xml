@@ -42,6 +42,8 @@
             <li><b>Error checking &amp; validation</b> &mdash; unknown sections, invalid directives/parameters and
                 unrecognised constants are flagged directly in the editor, including constants embedded inside quoted
                 strings.</li>
+            <li><b>Safe network paths</b> &mdash; in a project you do not trust, paths on foreign network shares are marked
+                as not checked instead of being opened, and environment variables are never inserted into them.</li>
             <li><b>Escape sequences</b> &mdash; <code>{{</code> (a literal <code>{</code>), <code>""</code> in quoted
                 values and the <code>%</code> escapes (<code>%n</code>, <code>%%</code>, <code>%1</code>&hellip;,
                 <code>%7d</code>) are recognised and coloured in their own colour, in script values and in
@@ -86,6 +88,7 @@
                 console with foldable detail lines.</li>
             <li><b>Run installers</b> &mdash; a dedicated run configuration and a gutter icon next to the
                 <code>[Setup]</code> section let you launch a compiled installer directly.</li>
+            <li><b>Safe Mode</b> &mdash; scripts are neither compiled nor run until you trust the project.</li>
             <li><b>Settings</b> &mdash; configure the Inno Setup installation location IDE-wide and build options per
                 project under <i>Build, Execution, Deployment &rarr; Inno Setup</i>.</li>
         </ul>

@@ -64,3 +64,6 @@ configurations so the choice can be made right there.
 
 A build is reused only when the participating files, the output location **and** the content of the build
 configuration are unchanged since the last successful build.
+
+In a project that is not trusted (**Safe Mode**) nothing is compiled or launched; the run ends with a message instead.
+A script on a network share is not accessed there either, unless the project itself is located on that share.

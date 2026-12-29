@@ -14,8 +14,10 @@ package org.pcsoft.intellij.plugin.inno_setup.script.language.parser.preprocesso
 
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.replaceService
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsBranchState
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.IsPreprocessorBranchAnalysis
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.language.file_type.IsScriptFileType
 import org.pcsoft.intellij.plugin.inno_setup.script.test.IsTimedBasePlatformTestCase
 
@@ -237,5 +239,37 @@ class IsPreprocessorBranchAnalysisTest : IsTimedBasePlatformTestCase() {
             analysis.inactiveRanges.isEmpty(),
         )
         assertEquals("The undecidable condition must be reported", 1, analysis.unknown.size)
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    // ── network paths in untrusted projects ────────────────────────────────────
+
+    /**
+     * Without trust the existence of a network file is unknown, not negative: neither `#ifexist` nor `#ifnexist`
+     * may grey out a branch. This also holds for a file name computed from a `#define`.
+     */
+    fun testIfExistOnForeignNetworkPathIsUndecidableWithoutTrust() {
+        setTrusted(false)
+        val path = "//localhost/no-such-share/a.iss"
+        assertStates("#ifexist \"$path\"\n#endif\n", IsBranchState.UNKNOWN)
+        assertStates("#ifnexist \"$path\"\n#endif\n", IsBranchState.UNKNOWN)
+        assertStates("#define P \"$path\"\n#ifexist P\n#endif\n", IsBranchState.UNKNOWN)
+    }
+
+    /** The cached analysis of an untouched file is recomputed once the project becomes trusted. */
+    fun testIfExistIsDecidedAfterTheProjectBecameTrusted() {
+        setTrusted(false)
+        val file = analyze("#ifexist \"//localhost/no-such-share/a.iss\"\n#endif\n")
+        assertEquals(listOf(IsBranchState.UNKNOWN), IsPreprocessorBranchAnalysis.analyze(file).states.values.toList())
+
+        setTrusted(true)
+        assertEquals(listOf(IsBranchState.INACTIVE), IsPreprocessorBranchAnalysis.analyze(file).states.values.toList())
     }
 }

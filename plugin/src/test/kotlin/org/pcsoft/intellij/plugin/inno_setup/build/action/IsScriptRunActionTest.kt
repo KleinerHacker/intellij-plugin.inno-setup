@@ -17,6 +17,9 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.TestActionEvent
+import com.intellij.testFramework.replaceService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.test.IsTimedBasePlatformTestCase
 
 /**
@@ -60,5 +63,23 @@ class IsScriptRunActionTest : IsTimedBasePlatformTestCase() {
         val a = myFixture.addFileToProject("a.iss", "[Setup]\n").virtualFile
         val b = myFixture.addFileToProject("b.iss", "[Setup]\n").virtualFile
         assertFalse(update(a, b).presentation.isVisible)
+    }
+
+    /** Replaces the trust state of the IDE, which always reports "trusted" in tests, for the running test. */
+    private fun setTrusted(trusted: Boolean) {
+        val service = object : IsProjectTrustService {
+            override fun isTrusted(): Boolean = trusted
+        }
+        project.replaceService(IsProjectTrustService::class.java, service, testRootDisposable)
+    }
+
+    /** In an untrusted project the entry stays visible but is disabled and explains why. */
+    fun testDisabledWithReasonForUntrustedProject() {
+        setTrusted(false)
+        val main = myFixture.addFileToProject("main.iss", "[Setup]\nAppName=x\n").virtualFile
+        val p = update(main).presentation
+        assertTrue(p.isVisible)
+        assertFalse(p.isEnabled)
+        assertEquals(PluginBundle.message("build.untrusted"), p.description)
     }
 }

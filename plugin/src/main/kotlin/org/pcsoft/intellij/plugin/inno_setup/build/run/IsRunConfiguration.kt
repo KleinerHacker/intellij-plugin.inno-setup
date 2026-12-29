@@ -23,6 +23,8 @@ import com.intellij.openapi.project.Project
 import org.jdom.Element
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfiguration
 import org.pcsoft.intellij.plugin.inno_setup.build.config.IsBuildConfigurationService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsNetworkPaths
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import java.io.File
 
@@ -70,9 +72,19 @@ class IsRunConfiguration(
     override fun getConfigurationEditor(): SettingsEditor<out IsRunConfiguration> =
         IsRunConfigurationEditor(project)
 
+    /**
+     * Whether [path] is a script on a foreign network share that must not be accessed because the project is not
+     * trusted. The share the project itself lives on is always allowed.
+     */
+    private fun isScriptPathBlocked(path: String): Boolean =
+        IsNetworkPaths.isBlocked(path, project.basePath, IsProjectTrustService.getInstance(project).isTrusted())
+
     override fun checkConfiguration() {
         if (scriptPath.isBlank())
             throw RuntimeConfigurationException(PluginBundle.message("run.config.error.no_script"))
+        // Must precede the file check: a shared run configuration could otherwise name a foreign server.
+        if (isScriptPathBlocked(scriptPath))
+            throw RuntimeConfigurationException(PluginBundle.message("run.config.error.untrusted_path", scriptPath))
         if (!File(scriptPath).isFile)
             throw RuntimeConfigurationException(PluginBundle.message("run.config.error.script_missing", scriptPath))
         if (buildConfigurationName.isBlank())

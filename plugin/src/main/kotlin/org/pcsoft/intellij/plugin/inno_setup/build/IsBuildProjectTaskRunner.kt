@@ -21,6 +21,7 @@ import com.intellij.task.ProjectTaskContext
 import com.intellij.task.ProjectTaskRunner
 import org.jetbrains.concurrency.AsyncPromise
 import org.jetbrains.concurrency.Promise
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.script.settings.IsSettingsService
 import org.pcsoft.intellij.plugin.inno_setup.settings.IsBuildSettingsService
 
@@ -32,12 +33,13 @@ import org.pcsoft.intellij.plugin.inno_setup.settings.IsBuildSettingsService
 class IsBuildProjectTaskRunner : ProjectTaskRunner() {
 
     /**
-     * Participates only in module build tasks, and only when compilation on build is enabled for the
-     * project and a valid ISCC installation is configured — otherwise the runner stays out entirely.
+     * Participates only in module build tasks, and only when the project is trusted, compilation on build is
+     * enabled for it and a valid ISCC installation is configured — otherwise the runner stays out entirely.
      */
     override fun canRun(project: Project, projectTask: ProjectTask, context: ProjectTaskContext?): Boolean {
         if (projectTask !is ModuleBuildTask) return false
         if (!IsBuildSettingsService.getInstance(project).state.compileOnBuild) return false
+        if (!IsProjectTrustService.getInstance(project).isTrusted()) return false
         return !IsSettingsService.getInstance().state.installationPath.isNullOrBlank()
     }
 

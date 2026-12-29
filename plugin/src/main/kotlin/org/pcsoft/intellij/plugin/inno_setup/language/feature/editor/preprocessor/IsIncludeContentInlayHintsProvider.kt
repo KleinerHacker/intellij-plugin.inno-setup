@@ -76,7 +76,7 @@ class IsIncludeContentInlayHintsProvider : InlayHintsProvider<NoSettings> {
 
             val hostFile = element.containingFile as? IsScriptFile ?: return true
             val baseDir = hostFile.virtualFile?.parent ?: return true
-            val target = IsIncludePaths.resolve(baseDir, path) ?: return true
+            val target = IsIncludePaths.resolve(element.project, baseDir, path) ?: return true
             if (target.isDirectory) return true
 
             val lines = readLines(target) ?: return true

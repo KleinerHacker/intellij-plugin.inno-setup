@@ -12,7 +12,7 @@
 
 package org.pcsoft.intellij.plugin.inno_setup.script.language.feature
 
-import org.pcsoft.intellij.plugin.inno_setup.script.language.feature.IsMessagesFileResolver.expandValue
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.feature.include.IsNetworkPaths
 import java.io.File
 
 /** Result of resolving a `MessagesFile` value to a filesystem path. */
@@ -31,6 +31,9 @@ sealed interface IsResolveResult {
 
     /** The value still contains unresolved `{…}` placeholders and cannot be checked. */
     object Unresolvable : IsResolveResult
+
+    /** The path points to a foreign network share, which is not accessed for a project that is not trusted. */
+    object Blocked : IsResolveResult
 }
 
 /**
@@ -38,6 +41,11 @@ sealed interface IsResolveResult {
  * All methods are stateless and testable without a PSI/project context.
  */
 object IsMessagesFileResolver {
+
+    private val PLACEHOLDER = Regex("""\{([^}]*)}""")
+
+    /** ISPP variables whose value describes the machine of the user rather than the script. */
+    private val LOCAL_VARIABLES = setOf("sourcepath", "__dir__", "compilerpath", "syspath")
 
     /**
      * Expands all `{…}` placeholders in [raw] and returns the result string, or `null` if any
@@ -76,6 +84,35 @@ object IsMessagesFileResolver {
         }
         return sb.toString()
     }
+
+    /**
+     * Expands [raw] like [expandValue], for callers that go on to look the result up on disk.
+     *
+     * Additionally yields `null` when an environment variable or a directory constant would end up in a network
+     * path outside the share of [scriptDir]. Looking such a path up sends the inserted value to a server chosen by
+     * the script, so this holds for trusted projects too.
+     */
+    fun expandPath(
+        raw: String,
+        defines: List<Pair<String, String?>>,
+        scriptDir: File?,
+        customMessages: Map<String, String?> = emptyMap(),
+        installPath: String? = null
+    ): String? {
+        val expanded = expandValue(raw, defines, scriptDir, customMessages, installPath) ?: return null
+        val leaksLocalData = containsLocalData(raw) && IsNetworkPaths.isForeign(expanded, scriptDir?.path)
+        return expanded.takeUnless { leaksLocalData }
+    }
+
+    /** Whether [raw] contains a placeholder whose value is taken from the machine of the user. */
+    private fun containsLocalData(raw: String): Boolean =
+        PLACEHOLDER.findAll(raw).map { it.groupValues[1] }.any { inner ->
+            when {
+                inner.startsWith("#") -> inner.removePrefix("#").trim().lowercase() in LOCAL_VARIABLES
+                inner.startsWith("cm:", ignoreCase = true) -> false
+                else -> true
+            }
+        }
 
     private fun expandPlaceholder(
         inner: String,
@@ -131,11 +168,20 @@ object IsMessagesFileResolver {
     /**
      * Resolves an already-expanded (no `{…}` remaining) `MessagesFile` path to an [IsResolveResult].
      *
-     * @param expandedValue Path with all placeholders already resolved by [expandValue].
+     * @param expandedValue Path with all placeholders already resolved by [expandPath].
      * @param scriptDir     Directory of the `.iss` file for relative path resolution.
      * @param installPath   Inno Setup installation directory (from settings), used for `compiler:` paths.
+     * @param trusted       Whether the project is trusted; otherwise foreign network paths are not accessed and
+     *                      yield [IsResolveResult.Blocked].
      */
-    fun resolveMessagesFile(expandedValue: String, scriptDir: File?, installPath: String?): IsResolveResult {
+    fun resolveMessagesFile(
+        expandedValue: String,
+        scriptDir: File?,
+        installPath: String?,
+        trusted: Boolean = false
+    ): IsResolveResult {
+        if (IsNetworkPaths.isBlocked(expandedValue, scriptDir?.path, trusted)) return IsResolveResult.Blocked
+
         val normalized = expandedValue.replace('\\', '/')
         val file: File = when {
             normalized.startsWith("compiler:", ignoreCase = true) -> {

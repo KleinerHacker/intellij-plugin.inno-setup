@@ -28,7 +28,8 @@ import java.security.MessageDigest
  * ([org.pcsoft.intellij.plugin.inno_setup.build.run.IsRunProcessHandler]) and to skip unchanged
  * scripts during the regular project build ([IsCompilerService]).
  *
- * All functions operate purely on the filesystem (no PSI/project), so they are unit-testable.
+ * All functions operate purely on the filesystem (no PSI/project), so they are unit-testable. Includes on network
+ * shares are read as well: hashing is part of a build, which only ever runs in a trusted project.
  */
 object IsScriptHasher {
 
@@ -99,8 +100,9 @@ object IsScriptHasher {
         MESSAGES_FILE.findAll(text).mapNotNull { m ->
             val raw = (m.groupValues[1].takeIf { it.isNotEmpty() } ?: m.groupValues[2]).trim()
             if (raw.isEmpty()) return@mapNotNull null
-            val expanded = IsMessagesFileResolver.expandValue(raw, emptyList(), scriptDir) ?: return@mapNotNull null
-            (IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath) as? IsResolveResult.Ok)?.file
+            val expanded = IsMessagesFileResolver.expandPath(raw, emptyList(), scriptDir) ?: return@mapNotNull null
+            val result = IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath, trusted = true)
+            (result as? IsResolveResult.Ok)?.file
         }.toList()
 
     private fun resolveRelative(baseDir: File?, path: String): File? {

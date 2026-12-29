@@ -33,8 +33,10 @@ import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.define
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.expression.IsPreprocessorExprParser
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.language.parser.isExternalPreprocessorSymbol
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsPreprocessorService
+import org.pcsoft.intellij.plugin.inno_setup.preprocessor.services.IsProjectTrustService
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.types.IsSectionSpecTarget
 import org.pcsoft.intellij.plugin.inno_setup.preprocessor.types.appliesTo
+import org.pcsoft.intellij.plugin.inno_setup.resources.PluginBundle
 import org.pcsoft.intellij.plugin.inno_setup.script.build.IsScriptCollector
 import org.pcsoft.intellij.plugin.inno_setup.script.language.feature.IsMessagesFileResolver
 import org.pcsoft.intellij.plugin.inno_setup.script.language.feature.IsResolveResult
@@ -195,10 +197,11 @@ class IsSectionAnnotator : Annotator {
             ?: emptyMap()
 
         val installPath = IsSettingsService.getInstance().state.installationPath
-        val expanded = IsMessagesFileResolver.expandValue(raw, defines, scriptDir, customMessages, installPath)
+        val expanded = IsMessagesFileResolver.expandPath(raw, defines, scriptDir, customMessages, installPath)
             ?: return  // unresolvable — no annotation
 
-        when (val result = IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath)) {
+        val trusted = IsProjectTrustService.getInstance(value.project).isTrusted()
+        when (val result = IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath, trusted)) {
             is IsResolveResult.Missing ->
                 holder.newAnnotation(HighlightSeverity.ERROR, "ISL file not found: '${result.resolvedPath}'")
                     .range(value.textRange)
@@ -218,6 +221,12 @@ class IsSectionAnnotator : Annotator {
                 ).range(value.textRange).create()
 
             IsResolveResult.Unresolvable -> Unit  // no annotation
+
+            IsResolveResult.Blocked ->
+                holder.newAnnotation(
+                    HighlightSeverity.WEAK_WARNING,
+                    PluginBundle.message("annotation.network_path.untrusted", raw)
+                ).range(value.textRange).create()
 
             is IsResolveResult.Ok -> annotateIslContent(result.file, value, holder)
         }
@@ -809,12 +818,13 @@ class IsSectionAnnotator : Annotator {
         val defines = scope?.definedConstants ?: emptyList()
         val installPath = IsSettingsService.getInstance().state.installationPath
 
-        val expanded = IsMessagesFileResolver.expandValue(raw, defines, scriptDir, emptyMap(), installPath)
+        val expanded = IsMessagesFileResolver.expandPath(raw, defines, scriptDir, emptyMap(), installPath)
             ?: return  // unresolvable placeholder — no annotation
         if (expanded.any { it == '*' || it == '?' }) return
 
         val noun = if (requireDirectory) "Directory" else "File"
-        when (val result = IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath)) {
+        val trusted = IsProjectTrustService.getInstance(value.project).isTrusted()
+        when (val result = IsMessagesFileResolver.resolveMessagesFile(expanded, scriptDir, installPath, trusted)) {
             is IsResolveResult.Missing ->
                 holder.newAnnotation(HighlightSeverity.WARNING, "$noun not found: '${result.resolvedPath}'")
                     .range(value.textRange)
@@ -834,6 +844,12 @@ class IsSectionAnnotator : Annotator {
                 ).range(value.textRange).create()
 
             IsResolveResult.Unresolvable -> Unit  // no annotation
+
+            IsResolveResult.Blocked ->
+                holder.newAnnotation(
+                    HighlightSeverity.WEAK_WARNING,
+                    PluginBundle.message("annotation.network_path.untrusted", raw)
+                ).range(value.textRange).create()
 
             is IsResolveResult.Ok -> {
                 if (requireDirectory && !result.file.isDirectory) {

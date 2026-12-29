@@ -116,7 +116,7 @@ class IsIncludeInlineIntentionAction : IntentionAction {
         if (!directive.isInclude()) return null
         val path = directive.getIncludePath() ?: return null
         val baseDir = hostFile.virtualFile?.parent ?: return null
-        val target = IsIncludePaths.resolve(baseDir, path)?.takeIf { it.isValid && !it.isDirectory } ?: return null
+        val target = IsIncludePaths.resolve(project, baseDir, path)?.takeIf { it.isValid && !it.isDirectory } ?: return null
         return line to target
     }
 
